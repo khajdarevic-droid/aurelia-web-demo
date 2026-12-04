@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from csf import CATEGORIES, defaults as mapping_defaults, coverage as category_coverage, normalize as normalize_mapping
-from demo_ai import get_models, generate, risk_prompt, program_prompt
+from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MODE, cloud_enabled
 from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
@@ -121,7 +121,7 @@ with st.sidebar:
         st.session_state.revision += 1
         st.rerun()
     st.divider()
-    st.caption("🌍 PUBLIC DEMO · synthetic exercise data only · no external AI connections")
+    st.caption("🌍 PUBLIC DEMO · synthetic exercise data only · optional external Qwen AI service")
     st.caption("NIST CSF 2.0: https://www.nist.gov/cyberframework")
 
 planned, warnings = plan(st.session_state.audits, capacity)
@@ -140,7 +140,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-st.warning("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. Drafts are templates, not live AI assessments.")
+st.warning("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. If Cloud Qwen is selected, synthetic exercise data will be sent to OpenRouter. All AI output requires human review.")
 
 for issue in warnings:
     st.warning(issue)
@@ -318,13 +318,13 @@ unit_names = {r["id"]: r["audit_unit"] for r in st.session_state.audits}
 planned_by_id = {r["id"]: r for r in planned}
 
 with tabs[5]:
-    st.subheader("🧠 Risk Advisor · demonstracijski primjer")
-    st.caption("This public demo uses a predefined rule-based illustrative draft, NOT a live generative AI model. Do not enter real institutional information.")
+    st.subheader("🧠 AI Risk Advisor · Demo or Live Qwen")
+    st.caption("Choose offline illustrative templates or live Qwen (if enabled). Never enter confidential institutional data.")
     models = get_models()
     if not models:
         st.warning("Demonstration draft generator unavailable.")
     else:
-        st.info("Public demo mode: predefined illustrative drafting only · no Ollama or external AI service")
+        st.info("Select Live Qwen to generate an AI draft via OpenRouter, or keep the offline template mode." if cloud_enabled() else "Offline templates are available. Configure OPENROUTER_API_KEY in Streamlit Secrets to enable Live Qwen.")
     selected_model = st.selectbox("Drafting mode", models if models else ["Illustrative templates"], key="risk_model")
     ai_id = st.selectbox("Audit engagement", list(unit_names), format_func=lambda i: f"{i:02d} · {unit_names[i]}", key="ai_risk_id")
     selected_risk = planned_by_id[ai_id]
@@ -336,24 +336,24 @@ with tabs[5]:
         value=st.session_state.auditor_notes[str(ai_id)], height=135, key=f"risk_notes_{ai_id}",
         help="Enter only information cleared for local processing. Clearly distinguish facts from assumptions.")
     st.session_state.auditor_notes[str(ai_id)]=note
-    if st.button("✨ Show illustrative risk analysis",type="primary",disabled=not models, key="run_risk"):
+    if st.button("✨ Generate risk analysis",type="primary",disabled=not models, key="run_risk"):
         try:
-            with st.spinner("Preparing illustrative risk commentary..."):
+            with st.spinner("Preparing risk commentary..."):
                 output=generate(selected_model,risk_prompt(selected_risk,note,selected_risk['year']))
             st.session_state.ai_results[f"risk_{ai_id}"]=output
         except RuntimeError as err:
             st.error(str(err))
     current_result=st.session_state.ai_results.get(f"risk_{ai_id}")
     if current_result:
-        st.markdown("#### Illustrative draft — NOT an AI-generated assessment")
+        st.markdown("#### Live AI draft — human review required" if selected_model == CLOUD_MODE else "#### Illustrative template — NOT live AI")
         st.markdown(current_result)
         st.download_button("⬇ Download analysis (.txt)",current_result,
             file_name=f"aurelia_risk_analysis_{ai_id:02d}.txt",mime="text/plain",key="download_risk")
     st.info("The AI cannot change your planning scores or schedule. Use the Audit Universe / What-if tabs to make and approve changes.")
 
 with tabs[6]:
-    st.subheader("📝 Audit Program · demonstracijski primjer")
-    st.caption("Public mode: templates illustrate possible audit objectives and procedures; no live AI is connected. Use fictitious examples only.")
+    st.subheader("📝 AI Audit Program · Demo or Live Qwen")
+    st.caption("Choose offline illustrative templates or Live Qwen. Use fictitious examples only. Live requests leave Streamlit Cloud.")
     models_program = get_models()
     program_model = st.selectbox("Drafting mode",models_program if models_program else ["Illustrative templates"],key="program_model")
     program_id=st.selectbox("Audit engagement",list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="program_id")
@@ -363,7 +363,7 @@ with tabs[6]:
     program_context=st.text_area("Illustrative scope / assumptions only (no real or confidential information)",
         value=st.session_state.auditor_notes[str(program_id)],height=135,key=f"program_notes_{program_id}")
     st.session_state.auditor_notes[str(program_id)]=program_context
-    if st.button("✨ Show illustrative work program",type="primary",disabled=not models_program,key="run_program"):
+    if st.button("✨ Generate audit work program",type="primary",disabled=not models_program,key="run_program"):
         try:
             with st.spinner("Preparing illustrative audit work program..."):
                 output=generate(program_model,program_prompt(pr,program_context,
@@ -373,7 +373,7 @@ with tabs[6]:
             st.error(str(err))
     program_result=st.session_state.ai_results.get(f"program_{program_id}")
     if program_result:
-        st.markdown("#### Work program — illustrative template, not live AI")
+        st.markdown("#### Live AI work program — human review required" if program_model == CLOUD_MODE else "#### Illustrative template — NOT live AI")
         st.markdown(program_result)
         st.download_button("⬇ Download work program (.md)",program_result,
             file_name=f"aurelia_audit_program_{program_id:02d}.md",mime="text/markdown",key="download_program")
@@ -456,4 +456,4 @@ with tabs[8]:
 st.divider()
 render_v21(tabs[9], planned, capacity)
 
-st.caption("PROJECT AURELIA WEB DEMO • Fictional cybersecurity audit planning exercise • 2027–2029 • No institutional data • Human validation required")
+st.caption("PROJECT AURELIA WEB DEMO • Fictional exercise • 2027–2029 • Live Qwen may send sample scenario data to OpenRouter • No institutional data • Human validation required")
