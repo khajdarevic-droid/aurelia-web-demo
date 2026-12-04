@@ -176,7 +176,7 @@ def _generate_cloud(prompt, timeout):
                     {'role': 'system', 'content': system_message},
                     {'role': 'user', 'content': json.dumps(request_info, ensure_ascii=False)},
                 ],
-                'max_tokens': 1200,
+                'max_tokens': 4000,
                 'temperature': 0.25,
             },
             timeout=min(int(timeout), 90),
