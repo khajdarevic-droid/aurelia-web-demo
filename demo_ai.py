@@ -176,15 +176,30 @@ def _generate_cloud(prompt, timeout):
                     {'role': 'system', 'content': system_message},
                     {'role': 'user', 'content': json.dumps(request_info, ensure_ascii=False)},
                 ],
-                'max_tokens': 4000,
+                'max_tokens': 1200,
                 'temperature': 0.25,
             },
             timeout=min(int(timeout), 90),
         )
         response.raise_for_status()
-        result = response.json()['choices'][0]['message']['content']
+        data = response.json()
+        choice = data['choices'][0]
+        result = choice['message']['content']
+        finish_reason = choice.get('finish_reason')
         if not isinstance(result, str) or not result.strip():
             raise RuntimeError('The model returned an empty text response.')
+        if finish_reason == 'length':
+            result += (
+                '\n\n---\n'
+                '⚠️ **INCOMPLETE AI DRAFT: output token limit reached.** '
+                'The audit program was cut off. Do not treat it as a complete work program.'
+            )
+        elif finish_reason not in (None, 'stop'):
+            result += (
+                '\n\n---\n'
+                f'⚠️ **AI generation ended with status: {finish_reason}.** '
+                'Check the draft for completeness before use.'
+            )
     except requests.exceptions.HTTPError as exc:
         status = exc.response.status_code if exc.response is not None else '?'
         raise RuntimeError(f'OpenRouter returned HTTP {status}. Check model ID, key, account credits, or provider limits.') from None
