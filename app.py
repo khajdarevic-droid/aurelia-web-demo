@@ -161,25 +161,70 @@ with tabs[0]:
         matrix = [[0 for _ in range(5)] for _ in range(5)]
         for r in planned:
             matrix[r["likelihood"]-1][r["impact"]-1] += 1
-        z = []
+        # Display-only levels. The underlying risk score, risk band and audit
+        # scheduling logic remain unchanged throughout Aurelia.
+        # 0=Low, 1=Moderate/Impact alert, 2=High, 3=Critical.
+        def matrix_visual_level(impact, likelihood):
+            score = impact * likelihood
+            if score >= 20:
+                return 3
+            if score >= 15:
+                return 2
+            if score >= 8:
+                return 1
+            # Impact alert: high or catastrophic consequences should not be
+            # visually presented as green even at low likelihood.
+            if impact >= 4:
+                return 1
+            return 0
+
+        visual_z = []
         annotations = []
-        for like in range(1,6):
-            zrow = []
-            for impact in range(1,6):
-                value = like * impact
-                zrow.append(value)
-                n = matrix[like-1][impact-1]
-                annotations.append(dict(x=impact,y=like,text=f"<b>{value}</b><br><span style='font-size:10px'>{n} audits</span>",
-                                        showarrow=False,font=dict(size=13,color="#FFFFFF")))
-            z.append(zrow)
-        heat = go.Figure(go.Heatmap(z=z,x=list(range(1,6)),y=list(range(1,6)),zmin=1,zmax=25,
-                                    colorscale=[[0,"#1C956E"],[.28,"#2BAF83"],[.32,"#E6B94E"],[.56,"#E6B94E"],[.6,"#E58C4B"],[.76,"#E58C4B"],[.8,"#DB5968"],[1,"#BF3B54"]],
-                                    showscale=False,xgap=3,ygap=3))
+        for like in range(1, 6):
+            visual_row = []
+            for impact in range(1, 6):
+                score = like * impact
+                visual_level = matrix_visual_level(impact, like)
+                visual_row.append(visual_level + 0.5)
+                count = matrix[like - 1][impact - 1]
+                is_impact_alert = score < 8 and impact >= 4
+                label = f"{score} ⚠" if is_impact_alert else str(score)
+                annotations.append(dict(
+                    x=impact, y=like,
+                    text=f"<b>{label}</b><br><span style='font-size:10px'>{count} audits</span>",
+                    showarrow=False, font=dict(size=13, color="#FFFFFF"),
+                ))
+            visual_z.append(visual_row)
+
+        # Use four discrete color classes, not a continuous score gradient.
+        discrete_colors = [
+            [0.0, "#219A78"], [0.24999, "#219A78"],
+            [0.25, "#E3AF40"], [0.49999, "#E3AF40"],
+            [0.5, "#DE8849"], [0.74999, "#DE8849"],
+            [0.75, "#D45C62"], [1.0, "#D45C62"],
+        ]
+        heat = go.Figure(go.Heatmap(
+            z=visual_z, x=list(range(1, 6)), y=list(range(1, 6)),
+            zmin=0, zmax=4, colorscale=discrete_colors,
+            showscale=False, xgap=3, ygap=3,
+            customdata=[[like * impact for impact in range(1, 6)] for like in range(1, 6)],
+            hovertemplate=(
+                "Impact: %{x}<br>Likelihood: %{y}<br>"
+                "Inherent score: %{customdata}/25<extra></extra>"
+            ),
+        ))
         heat.update_layout(annotations=annotations, xaxis=dict(title="Impact →",dtick=1,range=[.5,5.5]),
                            yaxis=dict(title="Likelihood →",dtick=1,range=[.5,5.5]),height=415,
                            margin=dict(l=65,r=18,t=12,b=55),paper_bgcolor=NAVY2,plot_bgcolor=NAVY2,
                            font=dict(color="#D7E9F7"))
         st.plotly_chart(heat, use_container_width=True)
+        st.caption(
+            "Colors show an illustrative visual treatment: green = Low, yellow = "
+            "Moderate or high-impact alert, orange = High, red = Critical. "
+            "⚠ indicates Impact 4–5 with low score (1–7): these cells are "
+            "highlighted for review, but their calculated score and official "
+            "risk band remain unchanged. This is not a NIST-prescribed matrix."
+        )
     with right:
         st.subheader("Three-year audit roadmap")
         yearly = pd.DataFrame([{"Year":str(y),"Audit units":int((planned_df["year"]==y).sum()),"Capacity":capacity[y]} for y in YEARS])
