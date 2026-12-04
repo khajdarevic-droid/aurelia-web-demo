@@ -193,7 +193,6 @@ def _gemini_fallback(system, user_text, reason, timeout):
         'generationConfig': {
             'temperature': 0.2,
             'maxOutputTokens': 4000,
-            'thinkingConfig': {'thinkingBudget': 0},
         },
     }
     # Count a sent request even if it fails: do not encourage repeated free calls.
@@ -206,9 +205,20 @@ def _gemini_fallback(system, user_text, reason, timeout):
         )
         if not r.ok:
             code = r.status_code
+            # Report the provider's actual error, but never echo request headers or API keys.
+            try:
+                error_info = r.json().get('error', {})
+                provider_status = str(error_info.get('status', 'unknown'))[:80]
+                provider_message = str(error_info.get('message', 'No details provided'))[:450]
+            except (ValueError, TypeError, AttributeError):
+                provider_status = 'unknown'
+                provider_message = 'No JSON error details provided'
+            # Keys should never appear in normal Google error messages; redact defensively.
+            provider_message = provider_message.replace(key, '[REDACTED]')
             raise RuntimeError(
-                reason + f' Gemini backup returned HTTP {code}. Check model availability, '
-                'free-tier quota and the API key in Google AI Studio.'
+                reason + f' Gemini backup HTTP {code} ({provider_status}): '
+                + provider_message
+                + '. Verify the model in Google AI Studio and the Gemini API settings.'
             )
         payload = r.json()
         candidate = (payload.get('candidates') or [{}])[0]
