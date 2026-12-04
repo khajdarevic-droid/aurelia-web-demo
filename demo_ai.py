@@ -203,16 +203,43 @@ def _generate_cloud(prompt, timeout):
                 ],
                 'max_tokens': 4000,
                 'temperature': 0.25,
+                # Reduce internal thinking for the longer audit-program task.
+                # A free routed model might not honor this setting.
+                **({'reasoning': {'effort': 'low'}} if prompt['kind'] == 'program' else {}),
             },
             timeout=min(int(timeout), 90),
         )
         response.raise_for_status()
         data = response.json()
         choice = data['choices'][0]
-        result = choice['message']['content']
+        message = choice.get('message') or {}
+        result = message.get('content')
         finish_reason = choice.get('finish_reason')
+        usage = data.get('usage') or {}
+        details = usage.get('completion_tokens_details') or {}
+        reasoning_tokens = details.get('reasoning_tokens')
+        completion_tokens = usage.get('completion_tokens')
+        returned_model = str(data.get('model') or model_id)
         if not isinstance(result, str) or not result.strip():
-            raise RuntimeError('The model returned an empty text response.')
+            # An empty completion can be caused by reasoning exhausting the output
+            # budget. Do not silently fall back to a generic draft or retry and
+            # consume another free request without permission.
+            info = (f'Model: {returned_model}; finish_reason: {finish_reason or "unknown"}; '
+                    f'output tokens: {completion_tokens if completion_tokens is not None else "unknown"}; '
+                    f'reasoning tokens: {reasoning_tokens if reasoning_tokens is not None else "unknown"}.')
+            st.session_state['openrouter_calls'] = count + 1
+            if finish_reason == 'length':
+                raise RuntimeError(
+                    'OpenRouter returned no visible text: output token limit was reached. '
+                    'The free model may have used its output budget for reasoning. '
+                    + info + ' Try a different free model or retry later. '
+                    'This request counts toward your demo quota.'
+                )
+            raise RuntimeError(
+                'OpenRouter returned no visible text. ' + info +
+                ' Try a different free model or retry later. '
+                'This request counts toward your demo quota.'
+            )
         if finish_reason == 'length':
             result += (
                 '\n\n---\n'
