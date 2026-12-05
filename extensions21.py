@@ -48,19 +48,22 @@ DEFAULT_SUBCATS = {
     15:['GV.RR-01'],
 }
 
-def defaults():
-    return {str(i): {'additional_functions':[], 'subcategories':list(DEFAULT_SUBCATS[i]),
+def defaults(audits=None):
+    ids = sorted({a["id"] for a in audits}) if audits is not None else list(range(1, 16))
+    return {str(i): {'additional_functions':[], 'subcategories':list(DEFAULT_SUBCATS.get(i, [])),
                       'last_audit_year':None, 'open_recommendations':0,
                       'recommendation_status':'Not assessed', 'planning_rationale':''}
-            for i in range(1,16)}
+            for i in ids}
 
 def normalize(value, audits=None, mapping=None):
     if not isinstance(value,dict):
         raise ValueError('Aurelia 2.1 metadata must be an object.')
     auds = normalize_audits(audits) if audits is not None else None
     known_audits={r['id']:r for r in auds} if auds else {}
-    result=defaults()
-    for i in range(1,16):
+    ids = sorted({a['id'] for a in auds}) if auds is not None else sorted(
+        set(range(1, 16)) | {int(k) for k in value if str(k).isdigit()})
+    result=defaults([{'id': i} for i in ids])
+    for i in ids:
         raw=value.get(str(i), {})
         if not isinstance(raw,dict):
             raise ValueError(f'Invalid metadata for audit {i}')
@@ -137,7 +140,7 @@ def load_v21(raw):
         raise ValueError('Scenario must be a JSON object.')
     if d.get('schema_version') in (1,2):
         a,c,m,n=load_v2(raw)
-        return a,c,m,n,normalize(defaults(),a,m)
+        return a,c,m,n,normalize(defaults(a),a,m)
     if d.get('schema_version')!=3:
         raise ValueError('Expected Aurelia scenario v1, v2 or v3.')
     a=normalize_audits(d['audits'])
