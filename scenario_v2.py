@@ -1,14 +1,18 @@
 """Backward-compatible scenarios: v1 or v2, adds explicit NIST mapping and notes."""
 from __future__ import annotations
 import json
-from core import normalize_audits, normalize_capacity, import_scenario
+from core import normalize_audits, normalize_capacity, import_scenario, defaults as audit_defaults
 from csf import normalize as normalize_mapping, defaults as mapping_defaults
 
 def normalize_notes(value):
     if not isinstance(value,dict):
         raise ValueError('Notes must be a JSON object.')
     result={}
-    for i in sorted(set(range(1, 16)) | {int(k) for k in value if str(k).isdigit() and 1 <= int(k) <= 100000}):
+    # Include every built-in audit, including newer defaults such as PQC (#16).
+    # Keep historic IDs for backwards compatibility with older scenario exports.
+    default_ids = {int(a["id"]) for a in audit_defaults()}
+    supplied_ids = {int(k) for k in value if str(k).isdigit() and 1 <= int(k) <= 100000}
+    for i in sorted(default_ids | set(range(1, 16)) | supplied_ids):
         note=value.get(str(i),'')
         if not isinstance(note,str) or len(note)>5000:
             raise ValueError(f'Notes for unit {i} must be text of at most 5,000 characters.')
