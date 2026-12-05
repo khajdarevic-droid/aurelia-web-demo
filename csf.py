@@ -44,15 +44,20 @@ DEFAULT_MAPPING = {
     15: ['PR.AT','GV.RR'],
 }
 
-def defaults():
-    return {str(k):list(v) for k,v in DEFAULT_MAPPING.items()}
+def defaults(audits=None):
+    result = {str(k): list(v) for k, v in DEFAULT_MAPPING.items()}
+    if audits is not None:
+        for a in audits:
+            result.setdefault(str(a['id']), [])
+    return result
 
 def normalize(mapping):
     if not isinstance(mapping,dict):
         raise ValueError('CSF mapping must be a JSON object.')
     result={}
-    for i in range(1,16):
-        values=mapping.get(str(i), DEFAULT_MAPPING[i])
+    keys = sorted(set(DEFAULT_MAPPING) | {int(k) for k in mapping if str(k).isdigit()})
+    for i in keys:
+        values=mapping.get(str(i), DEFAULT_MAPPING.get(i, []))
         if not isinstance(values,list) or len(values)>len(CATEGORIES):
             raise ValueError(f'Invalid category list for audit {i}.')
         if any(not isinstance(x,str) or x not in CATEGORIES for x in values):
@@ -67,6 +72,6 @@ def coverage(planned, mapping):
     for row in planned:
         if row.get('year') is None:
             continue
-        for code in normalized[str(row['id'])]:
+        for code in normalized.get(str(row['id']), []):
             assigned[code].append(int(row['id']))
     return assigned
