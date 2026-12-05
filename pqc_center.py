@@ -1,7 +1,7 @@
 """PQC Readiness & Standards Verification for Aurelia's public fictional-data demo.
 
 No network probing of institution infrastructure, no AI calls, no risk score changes.
-Only fixed official NIST URLs are requested. Vendor checks are manual evidence records.
+Only fixed curated official NIST URLs are requested. Vendor checks are manual evidence records.
 """
 from __future__ import annotations
 
@@ -20,6 +20,12 @@ PQC_REFERENCES = {
         "status": "Final (published 2024-08-13)",
         "url": "https://csrc.nist.gov/pubs/fips/203/final",
         "audit": "Where are RSA/ECC key-establishment mechanisms used, and what is the migration approach?",
+    },
+    "RSA (classical; NOT quantum-resistant) / NIST SP 800-56B Rev. 2": {
+        "purpose": "Traditional RSA-based public-key key establishment. RSA is NOT post-quantum resistant; identify dependencies for migration. For RSA signatures, also consult FIPS 186-5.",
+        "status": "NIST SP 800-56B Rev. 2: Final (published 2019-03-21; reaffirmed 2026-01-06). This is NOT a PQC standard.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/56/b/r2/final",
+        "audit": "Which systems, services, certificates and key-establishment workflows rely on RSA, and is there an approved migration plan?",
     },
     "ML-DSA / FIPS 204": {
         "purpose": "Post-quantum digital signatures",
@@ -51,7 +57,101 @@ PQC_REFERENCES = {
         "url": "https://csrc.nist.gov/Projects/Post-Quantum-Cryptography/publications",
         "audit": "Can algorithms be replaced with limited changes to systems and processes?",
     },
+    "LMS / HSS / NIST SP 800-208": {
+        "purpose": "Stateful hash-based digital signatures; HSS is a hierarchical multi-tree LMS variant. State must be protected against reuse.",
+        "status": "NIST SP 800-208: Final (October 2020); approved parameter sets and use restrictions apply.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/208/final",
+        "audit": "Are private-key state, signing counters, hardware key protection and backup/recovery procedures controlled to prevent state reuse?",
+    },
+    "XMSS / XMSS-MT / NIST SP 800-208": {
+        "purpose": "Stateful hash-based digital signatures; XMSS-MT uses a multi-tree structure. Not intended as a general drop-in signature replacement.",
+        "status": "NIST SP 800-208: Final (October 2020); only specified parameter sets and protected implementations are covered.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/208/final",
+        "audit": "Has the auditor examined key-state persistence, anti-rollback protections, supported parameters and hardware module controls?",
+    },
+    "ECDSA (classical; NOT quantum-resistant) / FIPS 186-5": {
+        "purpose": "Elliptic-curve digital signatures; classical public-key cryptography vulnerable to a sufficiently capable quantum computer.",
+        "status": "FIPS 186-5: Final (February 2023). This is NOT a PQC standard.",
+        "url": "https://csrc.nist.gov/pubs/fips/186-5/final",
+        "audit": "Which certificates, signing services, firmware updates and transactions use ECDSA, and how will signatures and verification migrate?",
+    },
+    "ECDH (classical; NOT quantum-resistant) / NIST SP 800-56A Rev. 3": {
+        "purpose": "Elliptic-curve Diffie-Hellman key agreement; not quantum-resistant.",
+        "status": "SP 800-56A Rev. 3: Final (April 2018); NIST announced an update in January 2026. NOT a PQC standard.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/56/a/r3/final",
+        "audit": "Which TLS, VPN, SSH, application and hardware integrations use ECDH, and is migration interoperability tested?",
+    },
+    "EdDSA / Ed25519 (classical; NOT quantum-resistant) / FIPS 186-5": {
+        "purpose": "Edwards-curve digital signatures; Ed25519 is an example. Classical and not quantum-resistant.",
+        "status": "FIPS 186-5: Final (February 2023). Confirm specific approved curves and implementation requirements.",
+        "url": "https://csrc.nist.gov/pubs/fips/186-5/final",
+        "audit": "Are EdDSA dependencies, keys, protocols and acceptance of PQC successor signatures documented?",
+    },
+    "Finite-field DH (classical; NOT quantum-resistant) / NIST SP 800-56A Rev. 3": {
+        "purpose": "Finite-field Diffie-Hellman key agreement; classical public-key mechanism, not quantum-resistant.",
+        "status": "SP 800-56A Rev. 3: Final (April 2018); NIST announced an update in January 2026. NOT a PQC standard.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/56/a/r3/final",
+        "audit": "Where is finite-field DH configured, what data does it protect, and what migration paths and vendor dependencies exist?",
+    },
+    "FN-DSA / FALCON (in development) / NIST PQC": {
+        "purpose": "Additional lattice-based post-quantum digital-signature algorithm selected for standardization.",
+        "status": "Selected for FIPS 206; final standard not yet published as of December 2026. Verify latest status on NIST site.",
+        "url": "https://csrc.nist.gov/Projects/post-quantum-cryptography/post-quantum-cryptography-standardization",
+        "audit": "Do migration plans distinguish finalized signature algorithms from proposed options and monitor vendor updates?",
+    },
+    "HQC (selected; in development) / NIST PQC": {
+        "purpose": "Additional code-based post-quantum key-encapsulation mechanism selected for standardization.",
+        "status": "Selected for standardization in March 2025; no final NIST FIPS as of December 2026.",
+        "url": "https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization/selected-algorithms",
+        "audit": "Are future KEM options monitored without assuming that an unfinalized specification has already been approved?",
+    },
+    "AES-128 (symmetric) / FIPS 197": {
+        "purpose": "128-bit-key symmetric block cipher. Quantum implications differ from classical RSA/ECC public-key risks.",
+        "status": "FIPS 197: Final (updated May 2023). Symmetric reference; NOT a PQC public-key algorithm.",
+        "url": "https://csrc.nist.gov/pubs/fips/197/final",
+        "audit": "Are key length, data lifetime, encryption modes, key management and threat model appropriate for the required protection?",
+    },
+    "AES-256 (symmetric) / FIPS 197": {
+        "purpose": "256-bit-key symmetric block cipher; generally stronger quantum security margin than AES-128, subject to correct implementation.",
+        "status": "FIPS 197: Final (updated May 2023). Symmetric reference; NOT a PQC public-key algorithm.",
+        "url": "https://csrc.nist.gov/pubs/fips/197/final",
+        "audit": "Are algorithms, key sizes, encryption modes and protection periods documented, and is key lifecycle management effective?",
+    },
+    "KEM implementation guidance / NIST SP 800-227": {
+        "purpose": "Recommendations for secure use of key-encapsulation mechanisms, including properties and integration considerations.",
+        "status": "NIST SP 800-227: Final (September 2025). Guidance publication, not an algorithm.",
+        "url": "https://csrc.nist.gov/pubs/sp/800/227/final",
+        "audit": "Does implementation follow KEM-specific integration, authentication, key-derivation and failure-handling guidance?",
+    },
 }
+
+# Categories only affect the reference selector. Existing catalogue labels, URLs,
+# saved-check formats and the rest of Aurelia remain unchanged.
+PQC_REFERENCE_GROUPS = {
+    "Post-quantum (final standards)": [
+        "ML-KEM / FIPS 203", "ML-DSA / FIPS 204", "SLH-DSA / FIPS 205",
+        "LMS / HSS / NIST SP 800-208", "XMSS / XMSS-MT / NIST SP 800-208",
+    ],
+    "Classical (quantum-vulnerable)": [
+        "RSA (classical; NOT quantum-resistant) / NIST SP 800-56B Rev. 2",
+        "ECDSA (classical; NOT quantum-resistant) / FIPS 186-5",
+        "ECDH (classical; NOT quantum-resistant) / NIST SP 800-56A Rev. 3",
+        "EdDSA / Ed25519 (classical; NOT quantum-resistant) / FIPS 186-5",
+        "Finite-field DH (classical; NOT quantum-resistant) / NIST SP 800-56A Rev. 3",
+    ],
+    "Post-quantum (in development)": [
+        "FN-DSA / FALCON (in development) / NIST PQC",
+        "HQC (selected; in development) / NIST PQC",
+    ],
+    "Symmetric (comparison)": [
+        "AES-128 (symmetric) / FIPS 197", "AES-256 (symmetric) / FIPS 197",
+    ],
+    "Guidance and background": [
+        "PQC transition / NIST IR 8547", "Cryptographic discovery / NIST NCCoE",
+        "Crypto agility / NIST CSWP 39", "KEM implementation guidance / NIST SP 800-227",
+    ],
+}
+
 
 PQC_EVIDENCE = [
     ("Cryptographic inventory", "Inventory of algorithms, keys, certificates, protocols, applications and owners"),
@@ -86,7 +186,7 @@ def official_url_status(url: str) -> dict:
     of the page's claims, current revision or any product's compliance.
     """
     if url not in {ref["url"] for ref in PQC_REFERENCES.values()}:
-        raise ValueError("Only pre-approved NIST reference URLs can be checked")
+        raise ValueError("Only pre-approved official reference URLs can be checked")
     try:
         response = requests.get(
             url, timeout=(4, 12), allow_redirects=False,
@@ -130,8 +230,25 @@ def render_pqc_center(linked: int, save_check, checks) -> None:
     subtabs = st.tabs(["NIST references", "Migration guidance", "Evidence checklist", "Vendor tracker", "AI-ready context"])
 
     with subtabs[0]:
-        ref_name = st.selectbox("Official PQC reference", list(PQC_REFERENCES), key="pqc_reference")
+        group_name = st.selectbox("Algorithm / reference category", list(PQC_REFERENCE_GROUPS),
+                                  key="pqc_reference_group")
+        ref_name = st.selectbox("Cryptographic algorithm / official reference",
+                                PQC_REFERENCE_GROUPS[group_name], key="pqc_reference_by_group")
         ref = PQC_REFERENCES[ref_name]
+        if group_name == "Classical (quantum-vulnerable)":
+            st.warning("This is classical, quantum-vulnerable public-key cryptography, NOT PQC. "
+                       "Its inclusion helps identify dependencies for a risk-based migration review; "
+                       "a published classical standard does NOT establish quantum resistance.")
+        elif group_name == "Post-quantum (in development)":
+            st.warning("Selected/in-development algorithm: NOT a final NIST standard. "
+                       "Check the official NIST page before referencing it in audit work.")
+        elif group_name == "Symmetric (comparison)":
+            st.info("Symmetric cryptography has a different quantum-risk profile from public-key RSA/ECC. "
+                    "Do not infer that AES needs the same kind of PQC migration. Review key sizes, "
+                    "use cases and protection periods separately.")
+        elif ref_name.startswith(("LMS", "XMSS")):
+            st.warning("Stateful hash-based signatures require strict private-key state management. "
+                       "State reuse or rollback can invalidate security; they are not general drop-in replacements.")
         st.markdown(f"**Publication/project:** {ref_name}")
         st.write("**Published status (curated):** " + ref["status"])
         st.write("**Purpose:** " + ref["purpose"])
@@ -161,7 +278,7 @@ def render_pqc_center(linked: int, save_check, checks) -> None:
         st.markdown("- **FIPS 203, 204, 205:** finalized in August 2024.")
         st.markdown("- **NIST IR 8547:** final transition guidance published October 27, 2026.")
         st.markdown("- A **2035 transition target** is discussed in the NIST context; do not treat it "
-                    "as a legal deadline for every organization.")
+                    "as a legal deadline for every organization or for a central bank in Bosnia and Herzegovina.")
         st.markdown("Official source: https://csrc.nist.gov/pubs/ir/8547/final")
         st.markdown("Official inventory guidance: https://www.nccoe.nist.gov/applied-cryptography/migration-to-pqc")
         st.info("Audit question: Does the organization have a risk-based, approved roadmap "
