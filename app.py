@@ -16,6 +16,7 @@ from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
 from fact_center import render_fact_center, add_checks_to_json, load_checks, load_custom_products
+from feedback import render_feedback
 from high_impact import (
     review_candidates, normalize_reviews, review_status,
     save_review, export_complete_scenario, import_reviews,
@@ -174,7 +175,7 @@ k3.metric("Unplanned units", len(df)-len(planned_df))
 k4.metric("Critical-risk units", int((df["band"] == "Critical").sum()))
 k5.metric("CSF functions covered", f"{df['function'].nunique()} / 6")
 
-tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review", "🔎 Evidence & Fact-Check"])
+tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review", "🔎 Evidence & Fact-Check", "💬 Feedback & Suggestions"])
 
 with tabs[0]:
     left, right = st.columns([1.13, 1])
@@ -661,6 +662,9 @@ with tabs[10]:
 
 with tabs[11]:
     render_fact_center(st.session_state.audits)
+
+with tabs[12]:
+    render_feedback()
 
 st.divider()
 render_v21(tabs[9], planned, capacity)
