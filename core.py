@@ -43,10 +43,19 @@ def risk_band(score):
 def risk_score(audit):
     return int(audit["impact"]) * int(audit["likelihood"])
 
+MAX_AUDIT_UNITS = 100
+
+
+def next_audit_id(audits):
+    """Never reuse an ID used by another currently registered audit."""
+    return max((int(a["id"]) for a in audits), default=0) + 1
+
+
 def normalize_audits(value):
-    if not isinstance(value, list) or len(value) != len(AUDITS):
-        raise ValueError("Scenario must contain exactly 15 audit units.")
+    if not isinstance(value, list) or not (len(AUDITS) <= len(value) <= MAX_AUDIT_UNITS):
+        raise ValueError(f"Scenario must contain between {len(AUDITS)} and {MAX_AUDIT_UNITS} audit units.")
     expected = {a[0] for a in AUDITS}
+    seen_ids = set()
     result = []
     for row in value:
         if not isinstance(row, dict):
@@ -61,17 +70,20 @@ def normalize_audits(value):
             scope = str(row.get("scope", ""))[:2000]
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Invalid audit fields.") from exc
-        if audit_id not in expected or not (1 <= impact <= 5 and 1 <= likelihood <= 5):
+        if not (1 <= audit_id <= 100000 and 1 <= impact <= 5 and 1 <= likelihood <= 5):
             raise ValueError("Invalid ID or risk values (must be 1–5).")
         if func not in FUNCTIONS or fixed not in {"Auto", "2027", "2028", "2029"}:
             raise ValueError("Invalid CSF function or fixed year.")
         if not name or len(name) > 160:
             raise ValueError("Audit unit name must be 1–160 characters.")
+        if audit_id in seen_ids:
+            raise ValueError("Audit IDs must be unique.")
+        seen_ids.add(audit_id)
         result.append(dict(id=audit_id, audit_unit=name, function=func,
                            impact=impact, likelihood=likelihood, scope=scope,
                            fixed_year=fixed))
-    if len({r["id"] for r in result}) != len(AUDITS):
-        raise ValueError("Audit IDs must be unique.")
+    if not expected.issubset(seen_ids):
+        raise ValueError("All original 15 audit units must remain in the scenario.")
     return sorted(result, key=lambda a: a["id"])
 
 def normalize_capacity(value):
@@ -118,7 +130,7 @@ def plan(audits, capacity):
         result.append(updated)
     unplanned = [r for r in result if r["year"] is None]
     if unplanned:
-        warnings.append(f"{len(unplanned)} of 15 audit units remain unplanned: adjust annual capacity or fixed years.")
+        warnings.append(f"{len(unplanned)} of {len(audits)} audit units remain unplanned: adjust annual capacity or fixed years.")
     return result, warnings
 
 def scenario_json(audits, capacity):
