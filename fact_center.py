@@ -1,7 +1,7 @@
 """Aurelia Evidence & Fact-Check Center: curated public sources, no AI calls.
 
-Only pre-approved endpoints and enumerated product IDs are queried. No arbitrary
-URL fetching, institutional inventories or auto-changes to risk scoring.
+Only pre-approved endpoints and IDs from a verified public catalogue are queried.
+No arbitrary URL fetching, institutional inventories or auto-changes to risk scoring.
 """
 from __future__ import annotations
 
@@ -13,13 +13,54 @@ import requests
 import pandas as pd
 import streamlit as st
 
+# Predefined platform names. A slug is only attempted against the public
+# catalogue and its release data; it is NOT a claim that an entry exists.
+# Platforms without structured data can still be recorded for vendor review.
 OS_PRODUCTS = {
     "Windows Server": ("windows-server", "https://learn.microsoft.com/en-us/lifecycle/"),
     "Windows": ("windows", "https://learn.microsoft.com/en-us/lifecycle/"),
     "Ubuntu": ("ubuntu", "https://ubuntu.com/about/release-cycle"),
     "Red Hat Enterprise Linux": ("rhel", "https://access.redhat.com/support/policy/updates/errata"),
     "Debian": ("debian", "https://www.debian.org/security/"),
+    "IBM AIX": ("ibm-aix", "https://www.ibm.com/support/pages/aix-support-lifecycle-information"),
+    "IBM PowerVM / VIOS": ("ibm-vios", "https://www.ibm.com/support/pages/powervm-vios-lifecycle-information"),
+    "Oracle Solaris": ("oracle-solaris", "https://www.oracle.com/support/lifetime-support/"),
+    "Oracle Linux": ("oracle-linux", "https://www.oracle.com/support/lifetime-support/"),
+    "Oracle VM Server": ("oracle-vm", "https://www.oracle.com/support/lifetime-support/"),
+    "Oracle VM VirtualBox": ("virtualbox", "https://www.virtualbox.org/wiki/Downloads"),
+    "Cisco IOS": ("cisco-ios", "https://www.cisco.com/c/en/us/products/eos-eol-listing.html"),
+    "Cisco IOS XE": ("cisco-ios-xe", "https://www.cisco.com/c/en/us/products/eos-eol-listing.html"),
+    "Cisco NX-OS": ("cisco-nx-os", "https://www.cisco.com/c/en/us/products/eos-eol-listing.html"),
+    "Cisco ASA": ("cisco-asa", "https://www.cisco.com/c/en/us/products/eos-eol-listing.html"),
+    "Juniper Junos OS": ("junos", "https://support.juniper.net/support/eol/software/junos/"),
+    "Juniper Junos OS Evolved": ("junos-evolved", "https://support.juniper.net/support/eol/software/junosevo/"),
+    "VMware ESXi": ("esxi", "https://support.broadcom.com/"),
+    "VMware vSphere": ("vmware-vsphere", "https://support.broadcom.com/"),
+    "Microsoft Hyper-V": ("hyper-v", "https://learn.microsoft.com/en-us/lifecycle/"),
+    "Proxmox VE": ("proxmox-ve", "https://pve.proxmox.com/wiki/FAQ"),
+    "Red Hat Virtualization": ("red-hat-virtualization", "https://access.redhat.com/support/policy/updates/errata"),
+    "Nutanix AHV": ("nutanix-ahv", "https://portal.nutanix.com/"),
+    "Citrix Hypervisor / XenServer": ("xenserver", "https://www.xenserver.com/"),
+    "KVM / QEMU": ("qemu", "https://www.qemu.org/"),
+    "XCP-ng": ("xcp-ng", "https://xcp-ng.org/"),
 }
+VENDOR_REFERENCES = {
+    "IBM": "https://www.ibm.com/support/pages/lifecycle/index.html",
+    "Oracle": "https://www.oracle.com/support/lifetime-support/",
+    "Cisco": "https://www.cisco.com/c/en/us/products/eos-eol-listing.html",
+    "Juniper": "https://support.juniper.net/support/eol/",
+    "Microsoft": "https://learn.microsoft.com/en-us/lifecycle/",
+    "Red Hat": "https://access.redhat.com/support/policy/updates/errata",
+    "Canonical": "https://ubuntu.com/about/release-cycle",
+    "Broadcom / VMware": "https://support.broadcom.com/",
+    "Proxmox": "https://pve.proxmox.com/wiki/FAQ",
+    "Nutanix": "https://portal.nutanix.com/",
+    "Citrix / XenServer": "https://www.xenserver.com/",
+    "Other / custom": "",
+}
+SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
+CATALOG_URL = "https://endoflife.date/api/v1/products/"
+
 CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$", re.I)
 SOURCE_EOF = "https://endoflife.date/api/v1/products/{}/"
 SOURCE_KEV = "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"
@@ -52,9 +93,71 @@ def _get_json(url: str, params=None) -> dict:
 
 @st.cache_data(ttl=6*3600, show_spinner=False)
 def fetch_os_product(slug: str) -> dict:
+    if not SLUG_PATTERN.fullmatch(slug):
+        raise ValueError("Invalid product identifier")
     if slug not in {value[0] for value in OS_PRODUCTS.values()}:
-        raise ValueError("Unknown OS product")
+        validate_catalog_product(slug, fetch_os_catalog())
     return _get_json(SOURCE_EOF.format(slug))
+
+
+@st.cache_data(ttl=6*3600, show_spinner=False)
+def fetch_os_catalog() -> dict:
+    """Discover provider product IDs; fixed endpoint, no user URL is fetched."""
+    data = _get_json(CATALOG_URL)
+    raw = data.get("result", [])
+    if not isinstance(raw, list):
+        raise RuntimeError("Public product catalogue has an unexpected structure")
+    catalog = {}
+    for item in raw[:5000]:
+        if isinstance(item, dict):
+            slug = str(item.get("name") or item.get("product") or "").lower()
+            label = str(item.get("label") or item.get("name") or slug)[:140]
+        elif isinstance(item, str):
+            slug = item.lower()
+            label = item
+        else:
+            continue
+        if SLUG_PATTERN.fullmatch(slug):
+            catalog[slug] = label
+    if not catalog:
+        raise RuntimeError("No usable product entries found in public catalogue")
+    return catalog
+
+
+def validate_catalog_product(slug: str, catalog: dict) -> str:
+    """Never construct API URLs from untrusted arbitrary names."""
+    if not SLUG_PATTERN.fullmatch(slug) or slug not in catalog:
+        raise ValueError("Product is not in the public lifecycle catalogue")
+    return slug
+
+
+def normalize_custom_products(value):
+    if not isinstance(value, list):
+        return []
+    result = []
+    seen = set()
+    for x in value[:80]:
+        if not isinstance(x, dict):
+            continue
+        name = str(x.get("name") or "").strip()[:120]
+        vendor = str(x.get("vendor") or "Other / custom")[:50]
+        version = str(x.get("version") or "").strip()[:80]
+        slug = str(x.get("slug") or "").lower().strip()
+        if not SLUG_PATTERN.fullmatch(slug):
+            slug = ""
+        if not name or (name.lower(), version.lower()) in seen:
+            continue
+        seen.add((name.lower(), version.lower()))
+        result.append({"name": name, "vendor": vendor, "version": version, "slug": slug})
+    return result
+
+
+def load_custom_products(raw: bytes):
+    try:
+        obj = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    return normalize_custom_products(obj.get("custom_os_products", [])) if isinstance(obj,dict) else []
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -111,9 +214,10 @@ def normalize_checks(value):
     return result
 
 
-def add_checks_to_json(scenario_json: str, checks) -> str:
+def add_checks_to_json(scenario_json: str, checks, custom_products=None) -> str:
     obj=json.loads(scenario_json)
     obj["fact_checks"]=normalize_checks(checks)
+    obj["custom_os_products"]=normalize_custom_products(custom_products)
     return json.dumps(obj,ensure_ascii=False,indent=2)
 
 
@@ -144,44 +248,122 @@ def render_fact_center(audits):
         st.session_state.fact_checks=[]
     sections=st.tabs(["OS lifecycle", "CVE & CISA KEV", "Standards & protocols", "Saved checks"])
     with sections[0]:
-        st.markdown("#### Check public OS lifecycle dates")
-        st.caption("Source: endoflife.date API v1. Third-party aggregation; confirm with the vendor for formal audit evidence. Extended support and paid arrangements may differ.")
-        product=st.selectbox("Operating system",list(OS_PRODUCTS),key="fact_os_product")
-        slug,vendor=OS_PRODUCTS[product]
-        if st.button("Fetch OS release cycles",key="fact_fetch_os",type="primary"):
+        st.markdown("#### Check public OS, network software and hypervisor lifecycles")
+        st.caption("Check indexed public release dates where available. For IBM, Oracle, Cisco, Juniper and many hypervisors, vendor lifecycle policies, software fix levels, hardware models and contracts may need separate manual verification.")
+        mode = st.radio("Lookup method", ["Curated products", "Search public product catalogue", "My added products"], horizontal=True, key="fact_os_method")
+        product = None
+        slug = None
+        vendor_url = ""
+        version_hint = ""
+        valid_auto = False
+        if mode == "Curated products":
+            product = st.selectbox("OS / network platform / hypervisor", list(OS_PRODUCTS), key="fact_os_product")
+            slug, vendor_url = OS_PRODUCTS[product]
+            st.caption("An item on this list is NOT proof that the public catalogue supports automated checking of that product.")
+            valid_auto = True
+        elif mode == "Search public product catalogue":
+            if st.button("Load / refresh product catalogue", key="fact_load_catalog"):
+                try:
+                    with st.spinner("Loading product catalogue..."):
+                        st.session_state.fact_os_catalog = fetch_os_catalog()
+                except (RuntimeError, ValueError) as err:
+                    st.error(str(err))
+            catalog = st.session_state.get("fact_os_catalog") or {}
+            if catalog:
+                term = st.text_input("Search product name (e.g., aix, esxi, junos, oracle)", key="fact_catalog_search").strip().lower()
+                matches = [(key, label) for key, label in catalog.items()
+                           if term and (term in key or term in label.lower())][:100]
+                if matches:
+                    slug = st.selectbox("Matching catalogue entry", [k for k, _ in matches],
+                                        format_func=lambda k: f"{catalog[k]} ({k})", key="fact_catalog_pick")
+                    product = catalog[slug]
+                    valid_auto = True
+                    st.caption("This product ID was found in the public catalogue; the returned lifecycle data still requires vendor confirmation.")
+                elif term:
+                    st.info("No exact public catalogue match. Add the product below for a vendor-based check instead.")
+            else:
+                st.info("Click Load / refresh product catalogue to search available public product IDs.")
+        else:
+            items = normalize_custom_products(st.session_state.get("custom_os_products", []))
+            if items:
+                idx = st.selectbox("Added product", range(len(items)), format_func=lambda i:
+                                   items[i]["name"] + (" — " + items[i]["version"] if items[i]["version"] else ""),
+                                   key="fact_custom_pick")
+                custom = items[idx]
+                product, version_hint = custom["name"], custom["version"]
+                vendor_url = VENDOR_REFERENCES.get(custom["vendor"], "")
+                st.info("Manually added products are treated as **Requires vendor verification** until matched to a live catalogue entry. No support date is assumed.")
+            else:
+                st.info("No manually added products yet. Add one using the form below.")
+        if product and vendor_url:
+            st.markdown(f"Vendor support reference: {vendor_url}")
+        if valid_auto and slug and st.button("Fetch public release cycles", key="fact_fetch_os", type="primary"):
             try:
-                with st.spinner("Checking public lifecycle data..."):
-                    data=fetch_os_product(slug)
-                result=data.get("result",{})
-                entries=result.get("releases",[]) if isinstance(result,dict) else []
+                with st.spinner("Checking indexed public lifecycle data..."):
+                    data = fetch_os_product(slug)
+                result = data.get("result", {})
+                entries = result.get("releases", []) if isinstance(result, dict) else []
                 if not entries:
-                    st.warning("Source returned no release details; do not infer support status.")
+                    st.warning("The source returned no release dates. Verify the product and its exact version with the vendor.")
                 else:
-                    rows=[]
+                    rows = []
                     for r in entries:
-                        if not isinstance(r,dict):continue
-                        rows.append({"Release":r.get("name"),
-                           "Active support end":r.get("eoasFrom") or "Not stated",
-                           "Extended support end":r.get("eoesFrom") or "Not stated",
-                           "EOL":r.get("eolFrom") or "Not stated",
-                           "Assessment":lifecycle_status(r)})
-                    st.session_state.fact_os_last={"product":product,"rows":rows,
-                          "source":SOURCE_EOF.format(slug),"vendor":vendor}
-            except (RuntimeError,ValueError) as err:
-                st.error(str(err))
-        last=st.session_state.get("fact_os_last")
-        if last and last.get("product")==product:
-            st.dataframe(pd.DataFrame(last["rows"]),hide_index=True,use_container_width=True)
-            selected=st.selectbox("Release to record",[r["Release"] for r in last["rows"] if r.get("Release")],key="fact_release")
-            chosen=next((r for r in last["rows"] if r["Release"]==selected),None)
-            if chosen:
-                st.info(f"**{selected}** — {chosen['Assessment']}; EOL: {chosen['EOL']}. Check vendor-specific support terms before an audit conclusion.")
-                if st.button("Save lifecycle check",key="fact_os_save"):
-                    _save_check("OS lifecycle",product+" "+str(selected),
-                          f"EOL: {chosen['EOL']}; active: {chosen['Active support end']}; extended: {chosen['Extended support end']}; status: {chosen['Assessment']}",last["source"],linked)
-                    st.success("Saved in this session. Export scenario JSON to preserve it.")
-            st.markdown(f"Vendor policy: {last['vendor']}")
-        st.caption("Date checked is recorded on save; future 2027–2029 planning requires checking end dates as well as vendor extensions. No live asset inventory is processed.")
+                        if not isinstance(r, dict):
+                            continue
+                        rows.append({"Release": r.get("name"),
+                                     "Active support end": r.get("eoasFrom") or "Not stated",
+                                     "Extended support end": r.get("eoesFrom") or "Not stated",
+                                     "EOL": r.get("eolFrom") or "Not stated",
+                                     "Assessment": lifecycle_status(r)})
+                    st.session_state.fact_os_last = {"product": product, "rows": rows,
+                        "source": SOURCE_EOF.format(slug), "vendor": vendor_url}
+            except (RuntimeError, ValueError) as err:
+                st.warning("Automated lifecycle verification unavailable. Use the vendor reference or add the product for a documented manual check. " + str(err)[:160])
+        last = st.session_state.get("fact_os_last")
+        if last and product and last.get("product") == product:
+            st.dataframe(pd.DataFrame(last["rows"]), hide_index=True, use_container_width=True)
+            options = [r["Release"] for r in last["rows"] if r.get("Release")]
+            if options:
+                selected = st.selectbox("Release to record", options, key="fact_release")
+                chosen = next((r for r in last["rows"] if r["Release"] == selected), None)
+                if chosen:
+                    st.info(f"**{selected}** — {chosen['Assessment']}; EOL: {chosen['EOL']}. Check vendor-specific terms and paid support before an audit conclusion.")
+                    if st.button("Save lifecycle check", key="fact_os_save"):
+                        _save_check("OS lifecycle", product + " " + str(selected),
+                            f"EOL: {chosen['EOL']}; active: {chosen['Active support end']}; extended: {chosen['Extended support end']}; status: {chosen['Assessment']}",
+                            last["source"], linked)
+                        st.success("Saved in this session. Export scenario JSON to preserve it.")
+            if last.get("vendor"):
+                st.markdown("Vendor reference: " + last["vendor"])
+        if mode == "My added products" and product:
+            if st.button("Save vendor review needed", key="fact_custom_save"):
+                _save_check("OS lifecycle", product + (" " + version_hint if version_hint else ""),
+                            "Requires vendor verification: no end-of-support date established by this app.",
+                            vendor_url or "Vendor reference not provided", linked)
+                st.success("Review item saved with status Requires vendor verification.")
+        with st.expander("➕ Add a new OS, network platform or hypervisor", expanded=False):
+            st.caption("Register a public product family and version. This does not automatically validate the product or its support dates. Do not enter hostnames or internal inventory information.")
+            with st.form("fact_add_custom_form", clear_on_submit=True):
+                new_name = st.text_input("Product / OS / hypervisor name", max_chars=120,
+                                         placeholder="e.g., IBM PowerVM VIOS or Oracle VM VirtualBox")
+                new_vendor = st.selectbox("Vendor", list(VENDOR_REFERENCES), key="fact_custom_vendor")
+                new_version = st.text_input("Public release or version (optional)", max_chars=80,
+                                            placeholder="e.g., 4.1.2 / 7.3 TL4")
+                add_it = st.form_submit_button("Add product to my list")
+            if add_it:
+                if not new_name.strip():
+                    st.error("Enter the public product name.")
+                else:
+                    current = normalize_custom_products(st.session_state.get("custom_os_products", []))
+                    candidate = {"name": new_name.strip(), "vendor": new_vendor,
+                                 "version": new_version.strip(), "slug": ""}
+                    updated = normalize_custom_products(current + [candidate])
+                    if len(updated) == len(current):
+                        st.warning("Already in your product list or maximum of 80 entries reached.")
+                    else:
+                        st.session_state.custom_os_products = updated
+                        st.success("Added. Choose My added products to save a vendor-verification check, or search the public catalogue for this product.")
+        st.caption("Saved products and fact checks are included in Export scenario (JSON). No AI tokens are consumed, and audit ratings are never automatically changed.")
     with sections[1]:
         st.markdown("#### CVE detail and known exploitation status")
         cve=st.text_input("Public CVE identifier",value="CVE-2024-3400",max_chars=25,key="fact_cve").strip().upper()
