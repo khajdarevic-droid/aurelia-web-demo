@@ -9,6 +9,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 import streamlit as st
+from ui_i18n import tr
 
 
 GITHUB_ISSUES_NEW = "https://github.com/khajdarevic-droid/aurelia-web-demo/issues/new"
@@ -44,35 +45,35 @@ def make_issue_url(category: str, rating: int, message: str, name: str = "") -> 
 
 
 def render_feedback() -> None:
-    st.subheader("💬 Feedback & Suggestions")
+    st.subheader(tr("💬 Feedback & Suggestions"))
     st.write(
-        "Aurelia is an experimental audit planning tool. Your observations, "
-        "constructive criticism and ideas for improvement are welcome."
+        tr("Aurelia is an experimental audit planning tool. Your observations, "
+        "constructive criticism and ideas for improvement are welcome.")
     )
     st.info(
-        "Feedback is submitted through a public GitHub issue, not stored inside Aurelia. "
+        tr("Feedback is submitted through a public GitHub issue, not stored inside Aurelia. "
         "A free GitHub account is required to submit an issue. "
         "Do not include private information, passwords, screenshots of internal systems, "
-        "or confidential institutional data."
+        "or confidential institutional data.")
     )
     with st.form("aurelia_feedback_form", clear_on_submit=False):
         rating = st.radio(
-            "How useful do you find Aurelia?", [1, 2, 3, 4, 5],
+            tr("How useful do you find Aurelia?"), [1, 2, 3, 4, 5],
             index=3, horizontal=True, key="feedback_rating",
-        )
+         format_func=tr)
         category = st.selectbox(
-            "Feedback category", CATEGORIES, key="feedback_category"
-        )
+            tr("Feedback category"), CATEGORIES, key="feedback_category"
+        , format_func=tr)
         message = st.text_area(
-            "Your comments / suggestions", height=170, max_chars=3000,
-            placeholder="What works? What should be improved? (Public, non-confidential feedback only.)",
+            tr("Your comments / suggestions"), height=170, max_chars=3000,
+            placeholder=tr("What works? What should be improved? (Public, non-confidential feedback only.)"),
             key="feedback_message",
         )
         name = st.text_input(
-            "Display name (optional; will be public if submitted)", max_chars=80,
+            tr("Display name (optional; will be public if submitted)"), max_chars=80,
             key="feedback_name",
         )
-        prepare = st.form_submit_button("Prepare feedback", type="primary")
+        prepare = st.form_submit_button(tr("Prepare feedback"), type="primary")
 
     if prepare:
         try:
@@ -82,25 +83,25 @@ def render_feedback() -> None:
             st.session_state.pop("aurelia_feedback_issue_url", None)
         else:
             st.session_state.aurelia_feedback_issue_url = url
-            st.success("Feedback prepared. Open GitHub below, review the draft and click Submit new issue.")
+            st.success(tr("Feedback prepared. Open GitHub below, review the draft and click Submit new issue."))
 
     if st.session_state.get("aurelia_feedback_issue_url"):
         st.link_button(
-            "➡ Open prepared feedback on GitHub",
+            tr("➡ Open prepared feedback on GitHub"),
             st.session_state.aurelia_feedback_issue_url,
             type="primary",
         )
         st.caption(
-            "This button opens a draft. Nothing has been submitted until you confirm it on GitHub. "
-            "GitHub issues are publicly visible."
+            tr("This button opens a draft. Nothing has been submitted until you confirm it on GitHub. "
+            "GitHub issues are publicly visible.")
         )
 
     st.divider()
-    st.markdown("#### Alternative: simple feedback without a GitHub account")
+    st.markdown(tr("#### Alternative: simple feedback without a GitHub account"))
     st.write(
-        "If you prefer not to use GitHub, you can copy your comments and send them "
+        tr("If you prefer not to use GitHub, you can copy your comments and send them "
         "to the person who shared the Aurelia link with you. "
-        "No contact details are collected by this demo."
+        "No contact details are collected by this demo.")
     )
     if message.strip():
         st.code(

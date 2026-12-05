@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from ui_i18n import tr, ai_language
 
 from csf import CATEGORIES, defaults as mapping_defaults, coverage as category_coverage, normalize as normalize_mapping
 from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MODE, GEMINI_MODE, cloud_enabled
@@ -93,26 +94,27 @@ if "pending_capacity" in st.session_state:
         st.session_state[f"capacity_{_yr}"] = _slots
 
 with st.sidebar:
-    st.markdown("## 🛡️ AURELIA 2.5")
-    st.caption("CYBER AUDIT COMMAND CENTER")
-    st.markdown("<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajdarevic</span>", unsafe_allow_html=True)
+    st.selectbox("🌐 Language / Jezik", ["English", "Bosanski"], key="aurelia_language")
+    st.markdown(tr("## 🛡️ AURELIA 2.5"))
+    st.caption(tr("CYBER AUDIT COMMAND CENTER"))
+    st.markdown(tr("<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajdarevic</span>"), unsafe_allow_html=True)
     st.divider()
-    st.markdown("#### Planning capacity")
+    st.markdown(tr("#### Planning capacity"))
     capacity = {}
     for yr in YEARS:
-        capacity[yr] = st.number_input(f"{yr} · available audit slots", min_value=0, max_value=30,
+        capacity[yr] = st.number_input(tr(f"{yr} · available audit slots"), min_value=0, max_value=30,
                                        value=int(st.session_state.capacity[yr]), step=1, key=f"capacity_{yr}")
     st.session_state.capacity = capacity
-    st.caption("A slot represents one audit engagement, not a standardized number of audit days.")
+    st.caption(tr("A slot represents one audit engagement, not a standardized number of audit days."))
     st.divider()
-    st.markdown("#### Scenario management")
-    st.download_button("⬇ Export scenario (JSON)",
+    st.markdown(tr("#### Scenario management"))
+    st.download_button(tr("⬇ Export scenario (JSON)"),
                        data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits, capacity, st.session_state.csf_mapping, st.session_state.auditor_notes),
                            st.session_state.high_impact_reviews), st.session_state.fact_checks, st.session_state.custom_os_products),
                        file_name="aurelia_scenario.json", mime="application/json", use_container_width=True)
-    uploaded = st.file_uploader("Load saved scenario", type="json")
-    if uploaded is not None and st.button("Import this scenario", use_container_width=True):
+    uploaded = st.file_uploader(tr("Load saved scenario"), type="json")
+    if uploaded is not None and st.button(tr("Import this scenario"), use_container_width=True):
         try:
             incoming, incoming_cap, incoming_mapping, incoming_notes = load_v2(uploaded.getvalue())
             st.session_state.audits = incoming
@@ -126,11 +128,11 @@ with st.sidebar:
             st.session_state.assurance21 = assurance_defaults(st.session_state.audits)  # Legacy import has no v2.1 fields
             st.session_state.pending_capacity = incoming_cap
             st.session_state.revision += 1
-            st.success("Scenario imported.")
+            st.success(tr("Scenario imported."))
             st.rerun()
         except (ValueError, KeyError, TypeError, UnicodeDecodeError) as ex:
-            st.error(f"Cannot load scenario: {ex}")
-    if st.button("↺ Reset all demo values", use_container_width=True):
+            st.error(tr(f"Cannot load scenario: {ex}"))
+    if st.button(tr("↺ Reset all demo values"), use_container_width=True):
         st.session_state.audits = defaults()
         st.session_state.csf_mapping = mapping_defaults()
         st.session_state.auditor_notes = normalize_notes({})
@@ -144,8 +146,8 @@ with st.sidebar:
         st.session_state.revision += 1
         st.rerun()
     st.divider()
-    st.caption("🌍 PUBLIC DEMO · synthetic exercise data only · optional external Qwen AI service")
-    st.caption("NIST CSF 2.0: https://www.nist.gov/cyberframework")
+    st.caption(tr("🌍 PUBLIC DEMO · synthetic exercise data only · optional external Qwen AI service"))
+    st.caption(tr("NIST CSF 2.0: https://www.nist.gov/cyberframework"))
 
 planned, warnings = plan(st.session_state.audits, capacity)
 df = pd.DataFrame(planned)
@@ -153,34 +155,34 @@ planned_df = df.loc[df["year"].notna()].copy()
 if not planned_df.empty:
     planned_df["year"] = planned_df["year"].astype(int)
 
-st.markdown(f"""
+st.markdown(tr(f"""
 <div class="hero">
-  <div class="eyebrow">FICTIONAL CENTRAL BANK • PUBLIC PLANNING EXERCISE</div>
+  <div class="eyebrow">{"FIKTIVNA CENTRALNA BANKA • JAVNA VJEŽBA PLANIRANJA" if st.session_state.aurelia_language == "Bosanski" else "FICTIONAL CENTRAL BANK • PUBLIC PLANNING EXERCISE"}</div>
   <div class="hero-title">PROJECT AURELIA <span style="font-size:15px; color:#C8FFFF">WEB DEMO</span></div>
-  <div class="hero-sub">Interactive, risk-based cybersecurity internal audit planning &nbsp;•&nbsp; 2027–2029</div>
-  <span class="pill">{len(df)} audit units</span><span class="pill">NIST CSF 2.0</span>
-  <span class="pill">5 × 5 risk model</span><span class="pill">Scenario simulator</span><span class="pill">Illustrative advisor</span><span class="pill">CSF gap analyzer</span><span class="pill">Assurance history</span>
+  <div class="hero-sub">{"Interaktivno planiranje interne revizije kibernetičke sigurnosti na osnovu rizika" if st.session_state.aurelia_language == "Bosanski" else "Interactive, risk-based cybersecurity internal audit planning"} &nbsp;•&nbsp; 2027–2029</div>
+  <span class="pill">{len(df)} {"revizorskih oblasti" if st.session_state.aurelia_language == "Bosanski" else "audit units"}</span><span class="pill">NIST CSF 2.0</span>
+  <span class="pill">{tr("5 × 5 risk model")}</span><span class="pill">{tr("Scenario simulator")}</span><span class="pill">{tr("Illustrative advisor")}</span><span class="pill">{tr("CSF gap analyzer")}</span><span class="pill">{tr("Assurance history")}</span>
 </div>
-""", unsafe_allow_html=True)
+"""), unsafe_allow_html=True)
 
-st.warning("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. If live OpenRouter or Gemini is selected, synthetic exercise data will be sent to that external provider. All AI output requires human review.")
+st.warning(tr("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. If live OpenRouter or Gemini is selected, synthetic exercise data will be sent to that external provider. All AI output requires human review."))
 
 for issue in warnings:
     st.warning(issue)
 
 k1,k2,k3,k4,k5 = st.columns(5)
-k1.metric("Audit universe", len(df))
-k2.metric("Scheduled engagements", len(planned_df))
-k3.metric("Unplanned units", len(df)-len(planned_df))
-k4.metric("Critical-risk units", int((df["band"] == "Critical").sum()))
-k5.metric("CSF functions covered", f"{df['function'].nunique()} / 6")
+k1.metric(tr("Audit universe"), len(df))
+k2.metric(tr("Scheduled engagements"), len(planned_df))
+k3.metric(tr("Unplanned units"), len(df)-len(planned_df))
+k4.metric(tr("Critical-risk units"), int((df["band"] == "Critical").sum()))
+k5.metric(tr("CSF functions covered"), f"{df['function'].nunique()} / 6")
 
-tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review", "🔎 Evidence & Fact-Check", "💬 Feedback & Suggestions"])
+tabs = st.tabs([tr("📊 Command dashboard"), tr("🧩 Audit universe"), tr("🔥 What-if simulator"), tr("🗓️ Smart audit planner"), tr("🛡️ CSF overview"), tr("🧠 AI Risk Advisor"), tr("📝 AI Audit Program"), tr("🧭 CSF Gap Analyzer"), tr("📤 Export & methodology"), tr("🧩 Enhanced CSF & assurance 2.1"), tr("⚠️ High-Impact Review"), tr("🔎 Evidence & Fact-Check"), tr("💬 Feedback & Suggestions")])
 
 with tabs[0]:
     left, right = st.columns([1.13, 1])
     with left:
-        st.subheader("Risk portfolio · 5×5")
+        st.subheader(tr("Risk portfolio · 5×5"))
         matrix = [[0 for _ in range(5)] for _ in range(5)]
         for r in planned:
             matrix[r["likelihood"]-1][r["impact"]-1] += 1
@@ -242,14 +244,14 @@ with tabs[0]:
                            font=dict(color="#D7E9F7"))
         st.plotly_chart(heat, use_container_width=True)
         st.caption(
-            "Colors show an illustrative visual treatment: green = Low, yellow = "
+            tr("Colors show an illustrative visual treatment: green = Low, yellow = "
             "Moderate or high-impact alert, orange = High, red = Critical. "
             "⚠ indicates Impact 4–5 with low score (1–7): these cells are "
             "highlighted for review, but their calculated score and official "
-            "risk band remain unchanged. This is not a NIST-prescribed matrix."
+            "risk band remain unchanged. This is not a NIST-prescribed matrix.")
         )
     with right:
-        st.subheader("Three-year audit roadmap")
+        st.subheader(tr("Three-year audit roadmap"))
         yearly = pd.DataFrame([{"Year":str(y),"Audit units":int((planned_df["year"]==y).sum()),"Capacity":capacity[y]} for y in YEARS])
         fig = go.Figure()
         fig.add_bar(x=yearly["Year"], y=yearly["Audit units"], name="Scheduled audits",marker_color=[TEAL,BLUE,PURPLE])
@@ -260,8 +262,8 @@ with tabs[0]:
                           legend=dict(orientation="h",y=1.15),yaxis=dict(title="Audit engagements",rangemode="tozero",dtick=1),
                           xaxis=dict(title=""))
         st.plotly_chart(fig,use_container_width=True)
-        st.markdown("<div class='panel'><h4>Decision logic</h4>Reserve fixed-year audits → rank the remaining audits by score → fill earliest available slots. Scores and years update immediately when assumptions change.</div>",unsafe_allow_html=True)
-    st.subheader("Top audit priorities")
+        st.markdown(tr("<div class='panel'><h4>Decision logic</h4>Reserve fixed-year audits → rank the remaining audits by score → fill earliest available slots. Scores and years update immediately when assumptions change.</div>"),unsafe_allow_html=True)
+    st.subheader(tr("Top audit priorities"))
     top = df.sort_values(["score","impact","id"],ascending=[False,False,True]).head(7)
     st.dataframe(top[["audit_unit","function","impact","likelihood","score","band","year"]].rename(columns={
         "audit_unit":"Audit unit","function":"CSF function","impact":"Impact","likelihood":"Likelihood",
@@ -270,62 +272,62 @@ with tabs[0]:
     if high_impact:
         unresolved = sum(review_status(r, st.session_state.high_impact_reviews) != "Decision documented" for r in high_impact)
         st.warning(
-            f"⚠ High-consequence review: {len(high_impact)} audit area(s) need explicit consideration "
+            tr(f"⚠ High-consequence review: {len(high_impact)} audit area(s) need explicit consideration "
             f"({unresolved} without a current documented decision). "
-            "Open the 'High-Impact Review' tab. Their mathematical risk bands and plan years are unchanged."
+            "Open the 'High-Impact Review' tab. Their mathematical risk bands and plan years are unchanged.")
         )
     else:
-        st.caption("No audit area currently triggers the additional high-consequence review rule.")
+        st.caption(tr("No audit area currently triggers the additional high-consequence review rule."))
 
 with tabs[1]:
-    st.subheader("Audit universe · edit assumptions")
-    st.write("Change impact, likelihood, audit title, CSF function or required year. The plan recalculates automatically after you apply edits.")
+    st.subheader(tr("Audit universe · edit assumptions"))
+    st.write(tr("Change impact, likelihood, audit title, CSF function or required year. The plan recalculates automatically after you apply edits."))
     edit_df = pd.DataFrame(st.session_state.audits)
     cols = ["id","audit_unit","function","impact","likelihood","fixed_year","scope"]
     edited = st.data_editor(edit_df[cols],hide_index=True,use_container_width=True,num_rows="fixed",
         key=f"editor_{st.session_state.revision}",
         column_config={
             "id":st.column_config.NumberColumn("#",disabled=True,width="small"),
-            "audit_unit":st.column_config.TextColumn("Audit unit",required=True,width="large"),
-            "function":st.column_config.SelectboxColumn("Primary CSF",options=list(FUNCTIONS),required=True,width="medium"),
-            "impact":st.column_config.NumberColumn("Impact",min_value=1,max_value=5,step=1,required=True,width="small"),
-            "likelihood":st.column_config.NumberColumn("Likelihood",min_value=1,max_value=5,step=1,required=True,width="small"),
-            "fixed_year":st.column_config.SelectboxColumn("Required year",options=["Auto","2027","2028","2029"],required=True,width="medium"),
-            "scope":st.column_config.TextColumn("Topical requirements / scope",width="large"),
+            "audit_unit":st.column_config.TextColumn(tr("Audit unit"),required=True,width="large"),
+            "function":st.column_config.SelectboxColumn(tr("Primary CSF"),options=list(FUNCTIONS),required=True,width="medium"),
+            "impact":st.column_config.NumberColumn(tr("Impact"),min_value=1,max_value=5,step=1,required=True,width="small"),
+            "likelihood":st.column_config.NumberColumn(tr("Likelihood"),min_value=1,max_value=5,step=1,required=True,width="small"),
+            "fixed_year":st.column_config.SelectboxColumn(tr("Required year"),options=["Auto","2027","2028","2029"],required=True,width="medium"),
+            "scope":st.column_config.TextColumn(tr("Topical requirements / scope"),width="large"),
         })
-    if st.button("✅ Apply audit universe changes",type="primary"):
+    if st.button(tr("✅ Apply audit universe changes"),type="primary"):
         try:
             st.session_state.audits = normalize_audits(edited.to_dict("records"))
             st.session_state.revision += 1
             st.rerun()
         except ValueError as ex:
             st.error(str(ex))
-    st.caption("'Required year' reserves a specific year; 'Auto' lets the risk-based planner allocate the audit.")
+    st.caption(tr("'Required year' reserves a specific year; 'Auto' lets the risk-based planner allocate the audit."))
 
     st.divider()
-    st.markdown("### ➕ Add new audit area")
-    st.caption("Add a fictional audit engagement to the current session. It will be included in risk scoring, "
-               "the 2027–2029 plan, CSF mapping, AI tools, and JSON/CSV exports.")
+    st.markdown(tr("### ➕ Add new audit area"))
+    st.caption(tr("Add a fictional audit engagement to the current session. It will be included in risk scoring, "
+               "the 2027–2029 plan, CSF mapping, AI tools, and JSON/CSV exports."))
     if len(st.session_state.audits) >= MAX_AUDIT_UNITS:
-        st.warning(f"Maximum of {MAX_AUDIT_UNITS} audit areas reached.")
+        st.warning(tr(f"Maximum of {MAX_AUDIT_UNITS} audit areas reached."))
     else:
         with st.form("add_audit_area", clear_on_submit=True):
-            new_name = st.text_input("Audit area name *", max_chars=160, placeholder="e.g. API security and application interfaces")
-            new_scope = st.text_area("Scope / audit requirements", max_chars=2000,
-                                     placeholder="Define systems, risks and audit boundaries using fictional data only.")
+            new_name = st.text_input(tr("Audit area name *"), max_chars=160, placeholder=tr("e.g. API security and application interfaces"))
+            new_scope = st.text_area(tr("Scope / audit requirements"), max_chars=2000,
+                                     placeholder=tr("Define systems, risks and audit boundaries using fictional data only."))
             left_a, right_a = st.columns(2)
             with left_a:
-                new_function = st.selectbox("Primary NIST CSF function", FUNCTIONS)
-                new_impact = st.selectbox("Impact (1–5)", [1, 2, 3, 4, 5], index=2)
+                new_function = st.selectbox(tr("Primary NIST CSF function"), FUNCTIONS, format_func=tr)
+                new_impact = st.selectbox(tr("Impact (1–5)"), [1, 2, 3, 4, 5], index=2, format_func=tr)
             with right_a:
-                new_fixed = st.selectbox("Required audit year", ["Auto", "2027", "2028", "2029"])
-                new_likelihood = st.selectbox("Likelihood (1–5)", [1, 2, 3, 4, 5], index=2)
-            submitted_new = st.form_submit_button("➕ Add audit area", type="primary")
+                new_fixed = st.selectbox(tr("Required audit year"), ["Auto", "2027", "2028", "2029"], format_func=tr)
+                new_likelihood = st.selectbox(tr("Likelihood (1–5)"), [1, 2, 3, 4, 5], index=2, format_func=tr)
+            submitted_new = st.form_submit_button(tr("➕ Add audit area"), type="primary")
         if submitted_new:
             if not new_name.strip():
-                st.error("Enter an audit area name.")
+                st.error(tr("Enter an audit area name."))
             elif any(new_name.strip().casefold() == a["audit_unit"].casefold() for a in st.session_state.audits):
-                st.error("An audit area with that name already exists.")
+                st.error(tr("An audit area with that name already exists."))
             else:
                 new_id = next_audit_id(st.session_state.audits)
                 new_record = dict(id=new_id, audit_unit=new_name.strip(), function=new_function,
@@ -342,20 +344,20 @@ with tabs[1]:
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
-    st.info("New audit areas may remain **Unplanned** when available audit slots are full. "
+    st.info(tr("New audit areas may remain **Unplanned** when available audit slots are full. "
             "Adjust Planning capacity in the sidebar if a new engagement should be scheduled. "
-            "Use Export scenario (JSON) to save your additions.")
+            "Use Export scenario (JSON) to save your additions."))
 
 with tabs[2]:
-    st.subheader("What-if simulator · change the risk, watch the plan move")
-    selected_id = st.selectbox("Select audit unit",options=[r["id"] for r in st.session_state.audits],
+    st.subheader(tr("What-if simulator · change the risk, watch the plan move"))
+    selected_id = st.selectbox(tr("Select audit unit"),options=[r["id"] for r in st.session_state.audits],
                                format_func=lambda i: next(r["audit_unit"] for r in st.session_state.audits if r["id"]==i))
     selected = next(r for r in st.session_state.audits if r["id"]==selected_id)
     c1,c2 = st.columns(2)
     with c1:
-        simulate_impact = st.slider("Impact",1,5,int(selected["impact"]),key=f"sim_i_{selected_id}")
+        simulate_impact = st.slider(tr("Impact"),1,5,int(selected["impact"]),key=f"sim_i_{selected_id}")
     with c2:
-        simulate_likelihood = st.slider("Likelihood",1,5,int(selected["likelihood"]),key=f"sim_l_{selected_id}")
+        simulate_likelihood = st.slider(tr("Likelihood"),1,5,int(selected["likelihood"]),key=f"sim_l_{selected_id}")
     scenario = [dict(r) for r in st.session_state.audits]
     for r in scenario:
         if r["id"]==selected_id:
@@ -365,14 +367,14 @@ with tabs[2]:
     before = next(r for r in planned if r["id"]==selected_id)
     after = next(r for r in alternative if r["id"]==selected_id)
     a,b,c,d = st.columns(4)
-    a.metric("Current score",f"{before['score']} / 25")
-    b.metric("Simulated score",f"{after['score']} / 25",delta=after['score']-before['score'])
-    c.metric("Current year",str(before["year"] or "Unplanned"))
-    d.metric("Simulated year",str(after["year"] or "Unplanned"))
+    a.metric(tr("Current score"),f"{before['score']} / 25")
+    b.metric(tr("Simulated score"),f"{after['score']} / 25",delta=after['score']-before['score'])
+    c.metric(tr("Current year"),str(before["year"] or "Unplanned"))
+    d.metric(tr("Simulated year"),str(after["year"] or "Unplanned"))
     if after["year"] == before["year"]:
-        st.info("This change does not move the selected audit under the current capacities and fixed-year constraints. Other audit positions may still change.")
+        st.info(tr("This change does not move the selected audit under the current capacities and fixed-year constraints. Other audit positions may still change."))
     else:
-        st.success(f"Planning change: this audit moves from {before['year'] or 'Unplanned'} to {after['year'] or 'Unplanned'}.")
+        st.success(tr(f"Planning change: this audit moves from {before['year'] or 'Unplanned'} to {after['year'] or 'Unplanned'}."))
     moved = []
     before_map = {r["id"]:r["year"] for r in planned}
     for r in alternative:
@@ -380,41 +382,41 @@ with tabs[2]:
             moved.append({"Audit unit":r["audit_unit"],"Before":before_map[r["id"]] or "Unplanned",
                           "After":r["year"] or "Unplanned"})
     if moved:
-        st.markdown("**Other scheduling impacts**")
+        st.markdown(tr("**Other scheduling impacts**"))
         st.dataframe(pd.DataFrame(moved),hide_index=True,use_container_width=True)
     if alternative_issues:
         for item in alternative_issues:
             st.warning(item)
-    if st.button("⚡ Apply this scenario to the plan",type="primary"):
+    if st.button(tr("⚡ Apply this scenario to the plan"),type="primary"):
         st.session_state.audits = scenario
         st.session_state.revision += 1
         st.rerun()
-    st.caption("What-if changes are temporary until you select Apply. They do not represent an institutional risk assessment.")
+    st.caption(tr("What-if changes are temporary until you select Apply. They do not represent an institutional risk assessment."))
 
 with tabs[3]:
-    st.subheader("Smart audit planner · 2027–2029")
-    st.write("The schedule is capacity-aware and prioritized by risk. Use the sidebar to adjust audit slots per year.")
+    st.subheader(tr("Smart audit planner · 2027–2029"))
+    st.write(tr("The schedule is capacity-aware and prioritized by risk. Use the sidebar to adjust audit slots per year."))
     cols = st.columns(3)
     for col,yr,accent in zip(cols,YEARS,[TEAL,BLUE,PURPLE]):
         sub = sorted([r for r in planned if r["year"]==yr],key=lambda r:(-r["score"],r["id"]))
         with col:
-            st.markdown(f"<div class='panel'><h4 style='color:{accent}'>{yr} · {len(sub)} / {capacity[yr]} engagements</h4></div>",unsafe_allow_html=True)
+            st.markdown(tr(f"<div class='panel'><h4 style='color:{accent}'>{yr} · {len(sub)} / {capacity[yr]} engagements</h4></div>"),unsafe_allow_html=True)
             if not sub:
-                st.caption("No audits allocated")
+                st.caption(tr("No audits allocated"))
             for r in sub:
-                st.markdown(f"**{r['id']:02d}. {r['audit_unit']}**")
-                st.caption(f"Risk {r['score']}/25 · {r['band']} · {r['function']}")
+                st.markdown(tr(f"**{r['id']:02d}. {r['audit_unit']}**"))
+                st.caption(tr(f"Risk {r['score']}/25 · {r['band']} · {r['function']}"))
                 st.divider()
     coverage = len(planned_df)/len(df)*100
     st.progress(coverage/100,text=f"Defined audit universe scheduled: {coverage:.1f}% ({len(planned_df)}/{len(df)})")
     if len(planned_df)<len(df):
-        st.error("Not all audit units fit. Increase capacity or reconsider fixed-year requirements.")
+        st.error(tr("Not all audit units fit. Increase capacity or reconsider fixed-year requirements."))
     else:
-        st.success(f"All {len(df)} audit units are scheduled across 2027–2029.")
-    st.caption("This is *planned* coverage, not performed audit coverage. Mandatory annual audits, engagement duration and resource availability require separate validation.")
+        st.success(tr(f"All {len(df)} {"revizorskih oblasti" if st.session_state.aurelia_language == "Bosanski" else "audit units"} are scheduled across 2027–2029."))
+    st.caption(tr("This is *planned* coverage, not performed audit coverage. Mandatory annual audits, engagement duration and resource availability require separate validation."))
 
 with tabs[4]:
-    st.subheader("NIST CSF 2.0 · primary-function coverage")
+    st.subheader(tr("NIST CSF 2.0 · primary-function coverage"))
     names = {"Govern":"Strategy, accountability and risk oversight",
              "Identify":"Understand assets and cybersecurity risks",
              "Protect":"Safeguard systems, data and access",
@@ -431,89 +433,89 @@ with tabs[4]:
                     yaxis=dict(dtick=1,title="Audit units",rangemode="tozero"))
     st.plotly_chart(f,use_container_width=True)
     st.dataframe(csf_df,hide_index=True,use_container_width=True)
-    st.info("Each audit unit has **one primary CSF function for planning visualization**, but audit testing may address several functions. This is not a full subcategory-level CSF assessment.")
-    st.markdown("**Illustrative multi-function links**")
-    st.markdown("- OS lifecycle: **Identify**, with **Protect** and **Govern** considerations.\n- SIEM: **Detect**, with **Respond** linkages.\n- Cryptography: **Protect**, with **Govern** responsibilities.\n- Backups: **Recover**, with **Protect** dependencies.")
+    st.info(tr("Each audit unit has **one primary CSF function for planning visualization**, but audit testing may address several functions. This is not a full subcategory-level CSF assessment."))
+    st.markdown(tr("**Illustrative multi-function links**"))
+    st.markdown(tr("- OS lifecycle: **Identify**, with **Protect** and **Govern** considerations.\n- SIEM: **Detect**, with **Respond** linkages.\n- Cryptography: **Protect**, with **Govern** responsibilities.\n- Backups: **Recover**, with **Protect** dependencies."))
 
 # ----- Aurelia 2.0 add-ons: purely local AI and category-level CSF mapping -----
 unit_names = {r["id"]: r["audit_unit"] for r in st.session_state.audits}
 planned_by_id = {r["id"]: r for r in planned}
 
 with tabs[5]:
-    st.subheader("🧠 AI Risk Advisor · Choose AI provider")
-    st.caption("Choose Demo, OpenRouter, or Google Gemini. Each live service has a separate session limit. Use fictional data only.")
+    st.subheader(tr("🧠 AI Risk Advisor · Choose AI provider"))
+    st.caption(tr("Choose Demo, OpenRouter, or Google Gemini. Each live service has a separate session limit. Use fictional data only."))
     models = get_models()
     if not models:
-        st.warning("Demonstration draft generator unavailable.")
+        st.warning(tr("Demonstration draft generator unavailable."))
     else:
-        st.info("Choose OpenRouter or Gemini directly; neither service calls the other." if cloud_enabled() else "Demo is available. Add OPENROUTER_API_KEY and/or GEMINI_API_KEY in Streamlit Secrets to enable live AI.")
-    selected_model = st.selectbox("Drafting mode", models if models else ["Illustrative templates"], key="risk_model")
-    ai_id = st.selectbox("Audit engagement", list(unit_names), format_func=lambda i: f"{i:02d} · {unit_names[i]}", key="ai_risk_id")
+        st.info(tr("Choose OpenRouter or Gemini directly; neither service calls the other." if cloud_enabled() else "Demo is available. Add OPENROUTER_API_KEY and/or GEMINI_API_KEY in Streamlit Secrets to enable live AI."))
+    selected_model = st.selectbox(tr("Drafting mode"), models if models else ["Illustrative templates"], key="risk_model", format_func=tr)
+    ai_id = st.selectbox(tr("Audit engagement"), list(unit_names), format_func=lambda i: f"{i:02d} · {unit_names[i]}", key="ai_risk_id")
     selected_risk = planned_by_id[ai_id]
     r1,r2,r3 = st.columns(3)
-    r1.metric("Inherent risk score",f"{selected_risk['score']} / 25")
-    r2.metric("Risk band", selected_risk['band'])
-    r3.metric("Proposed schedule",str(selected_risk['year'] or 'Unplanned'))
-    note = st.text_area("Illustrative context only (optional; DO NOT enter real or confidential information)",
+    r1.metric(tr("Inherent risk score"),f"{selected_risk['score']} / 25")
+    r2.metric(tr("Risk band"), selected_risk['band'])
+    r3.metric(tr("Proposed schedule"),str(selected_risk['year'] or 'Unplanned'))
+    note = st.text_area(tr("Illustrative context only (optional; DO NOT enter real or confidential information)"),
         value=st.session_state.auditor_notes[str(ai_id)], height=135, key=f"risk_notes_{ai_id}",
-        help="Enter only information cleared for local processing. Clearly distinguish facts from assumptions.")
+        help=tr("Enter only information cleared for local processing. Clearly distinguish facts from assumptions."))
     st.session_state.auditor_notes[str(ai_id)]=note
-    if st.button("✨ Generate risk analysis",type="primary",disabled=not models, key="run_risk"):
+    if st.button(tr("✨ Generate risk analysis"),type="primary",disabled=not models, key="run_risk"):
         try:
-            with st.spinner("Preparing risk commentary..."):
-                output=generate(selected_model,risk_prompt(selected_risk,note,selected_risk['year']))
-            st.session_state.ai_results[f"risk_{ai_id}_{selected_model}"]=output
+            with st.spinner(tr("Preparing risk commentary...")):
+                output=generate(selected_model,ai_language(risk_prompt(selected_risk,note,selected_risk['year'])))
+            st.session_state.ai_results[f"risk_{ai_id}_{selected_model}_{st.session_state.aurelia_language}"]=output
         except RuntimeError as err:
             st.error(str(err))
-    current_result=st.session_state.ai_results.get(f"risk_{ai_id}_{selected_model}")
+    current_result=st.session_state.ai_results.get(f"risk_{ai_id}_{selected_model}_{st.session_state.aurelia_language}")
     if current_result:
-        st.markdown("#### Live AI draft — human review required" if selected_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI")
+        st.markdown(tr("#### Live AI draft — human review required" if selected_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI"))
         st.markdown(current_result)
-        st.download_button("⬇ Download analysis (.txt)",current_result,
+        st.download_button(tr("⬇ Download analysis (.txt)"),current_result,
             file_name=f"aurelia_risk_analysis_{ai_id:02d}.txt",mime="text/plain",key="download_risk")
-    st.info("The AI cannot change your planning scores or schedule. Use the Audit Universe / What-if tabs to make and approve changes.")
+    st.info(tr("The AI cannot change your planning scores or schedule. Use the Audit Universe / What-if tabs to make and approve changes."))
 
 with tabs[6]:
-    st.subheader("📝 AI Audit Program · Choose AI provider")
-    st.caption("Choose Demo, OpenRouter, or Google Gemini directly. Live requests leave Streamlit Cloud; use fictitious examples only.")
+    st.subheader(tr("📝 AI Audit Program · Choose AI provider"))
+    st.caption(tr("Choose Demo, OpenRouter, or Google Gemini directly. Live requests leave Streamlit Cloud; use fictitious examples only."))
     models_program = get_models()
-    program_model = st.selectbox("Drafting mode",models_program if models_program else ["Illustrative templates"],key="program_model")
-    program_id=st.selectbox("Audit engagement",list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="program_id")
+    program_model = st.selectbox(tr("Drafting mode"),models_program if models_program else ["Illustrative templates"],key="program_model", format_func=tr)
+    program_id=st.selectbox(tr("Audit engagement"),list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="program_id")
     pr=planned_by_id[program_id]
     mapped=st.session_state.csf_mapping[str(program_id)]
-    st.write("**Illustrative relevant CSF 2.0 categories:** "+(", ".join(mapped) if mapped else "Not mapped"))
-    program_context=st.text_area("Illustrative scope / assumptions only (no real or confidential information)",
+    st.write(tr("**Illustrative relevant CSF 2.0 categories:** "+(", ".join(mapped) if mapped else "Not mapped")))
+    program_context=st.text_area(tr("Illustrative scope / assumptions only (no real or confidential information)"),
         value=st.session_state.auditor_notes[str(program_id)],height=135,key=f"program_notes_{program_id}")
     st.session_state.auditor_notes[str(program_id)]=program_context
-    if st.button("✨ Generate audit work program",type="primary",disabled=not models_program,key="run_program"):
+    if st.button(tr("✨ Generate audit work program"),type="primary",disabled=not models_program,key="run_program"):
         try:
-            with st.spinner("Preparing illustrative audit work program..."):
-                output=generate(program_model,program_prompt(pr,program_context,
-                    [{"code":c,"category":CATEGORIES[c][1]} for c in mapped]))
-            st.session_state.ai_results[f"program_{program_id}_{program_model}"]=output
+            with st.spinner(tr("Preparing illustrative audit work program...")):
+                output=generate(program_model,ai_language(program_prompt(pr,program_context,
+                    [{"code":c,"category":CATEGORIES[c][1]} for c in mapped])))
+            st.session_state.ai_results[f"program_{program_id}_{program_model}_{st.session_state.aurelia_language}"]=output
         except RuntimeError as err:
             st.error(str(err))
-    program_result=st.session_state.ai_results.get(f"program_{program_id}_{program_model}")
+    program_result=st.session_state.ai_results.get(f"program_{program_id}_{program_model}_{st.session_state.aurelia_language}")
     if program_result:
-        st.markdown("#### Live AI work program — human review required" if program_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI")
+        st.markdown(tr("#### Live AI work program — human review required" if program_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI"))
         st.markdown(program_result)
-        st.download_button("⬇ Download work program (.md)",program_result,
+        st.download_button(tr("⬇ Download work program (.md)"),program_result,
             file_name=f"aurelia_audit_program_{program_id:02d}.md",mime="text/markdown",key="download_program")
     if not models_program:
-        st.warning("The public demonstration template generator is unavailable.")
+        st.warning(tr("The public demonstration template generator is unavailable."))
 
 with tabs[7]:
-    st.subheader("🧭 NIST CSF 2.0 · category-level coverage gap analyzer")
-    st.caption("Coverage means a planned audit has been tagged to a CSF category. It does NOT prove the security control is implemented, effective, or tested.")
-    coverage_year=st.selectbox("Planning horizon",["Full 2027–2029 plan", "Through 2027", "Through 2028", "Through 2029"],key="csf_horizon")
+    st.subheader(tr("🧭 NIST CSF 2.0 · category-level coverage gap analyzer"))
+    st.caption(tr("Coverage means a planned audit has been tagged to a CSF category. It does NOT prove the security control is implemented, effective, or tested."))
+    coverage_year=st.selectbox(tr("Planning horizon"),["Full 2027–2029 plan", "Through 2027", "Through 2028", "Through 2029"],key="csf_horizon", format_func=tr)
     horizon={"Full 2027–2029 plan":2029,"Through 2027":2027,"Through 2028":2028,"Through 2029":2029}[coverage_year]
     relevant=[r for r in planned if r['year'] is not None and r['year']<=horizon]
     cov=category_coverage(relevant,st.session_state.csf_mapping)
     covered=sum(bool(x) for x in cov.values())
     v1,v2,v3=st.columns(3)
-    v1.metric("Categories mapped",f"{covered} / {len(CATEGORIES)}")
-    v2.metric("Potential coverage gaps",len(CATEGORIES)-covered)
-    v3.metric("Scheduled engagements in horizon",len(relevant))
+    v1.metric(tr("Categories mapped"),f"{covered} / {len(CATEGORIES)}")
+    v2.metric(tr("Potential coverage gaps"),len(CATEGORIES)-covered)
+    v3.metric(tr("Scheduled engagements in horizon"),len(relevant))
     st.progress(covered/len(CATEGORIES),text=f"Illustrative mapped category coverage: {covered/len(CATEGORIES):.1%}")
     frame=[]
     for code,(func,title) in CATEGORIES.items():
@@ -538,32 +540,32 @@ with tabs[7]:
     st.dataframe(pd.DataFrame(frame),hide_index=True,use_container_width=True)
     gaps=[f"{row['Category']} — {row['Category name']}" for row in frame if row['Status']=='Unmapped']
     if gaps:
-        st.warning('Categories with no mapped scheduled audit in the selected horizon: '+', '.join(gaps))
+        st.warning(tr('Categories with no mapped scheduled audit in the selected horizon: '+', '.join(gaps)))
     else:
-        st.success('Every CSF category has at least one illustrative audit mapping in this horizon.')
+        st.success(tr('Every CSF category has at least one illustrative audit mapping in this horizon.'))
     st.divider()
-    st.markdown("#### Curate mappings for an audit unit")
-    map_id=st.selectbox("Audit engagement",list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="csf_map_id")
+    st.markdown(tr("#### Curate mappings for an audit unit"))
+    map_id=st.selectbox(tr("Audit engagement"),list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="csf_map_id")
     labels={code:f"{code} · {name} ({func})" for code,(func,name) in CATEGORIES.items()}
-    mapped_codes=st.multiselect("Relevant CSF categories (editable)",options=list(CATEGORIES),
+    mapped_codes=st.multiselect(tr("Relevant CSF categories (editable)"),options=list(CATEGORIES),
         default=st.session_state.csf_mapping[str(map_id)],format_func=lambda c:labels[c],key=f"map_codes_{map_id}_{st.session_state.revision}")
-    if st.button("✅ Save CSF mapping",type="primary"):
+    if st.button(tr("✅ Save CSF mapping"),type="primary"):
         st.session_state.csf_mapping[str(map_id)]=mapped_codes
         st.session_state.revision += 1
         st.rerun()
-    st.download_button("⬇ Export category coverage CSV",data=pd.DataFrame(frame).to_csv(index=False).encode('utf-8-sig'),
+    st.download_button(tr("⬇ Export category coverage CSV"),data=pd.DataFrame(frame).to_csv(index=False).encode('utf-8-sig'),
         file_name="aurelia_csf_category_coverage.csv",mime="text/csv")
-    st.caption('Reference: NIST CSF 2.0 (NIST CSWP 29, Appendix A), https://doi.org/10.6028/NIST.CSWP.29 . Audit-to-category tags are exercise assumptions.')
+    st.caption(tr('Reference: NIST CSF 2.0 (NIST CSWP 29, Appendix A), https://doi.org/10.6028/NIST.CSWP.29 . Audit-to-category tags are exercise assumptions.'))
 
 with tabs[8]:
-    st.subheader("Export plan and document planning assumptions")
-    st.download_button("⬇ Download audit plan (CSV)",data=csv_bytes(planned),
+    st.subheader(tr("Export plan and document planning assumptions"))
+    st.download_button(tr("⬇ Download audit plan (CSV)"),data=csv_bytes(planned),
                        file_name="project_aurelia_audit_plan_2027_2029.csv",mime="text/csv",use_container_width=True)
-    st.download_button("⬇ Download full scenario (JSON)",data=add_checks_to_json(export_complete_scenario(
+    st.download_button(tr("⬇ Download full scenario (JSON)"),data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits,capacity,st.session_state.csf_mapping,st.session_state.auditor_notes),
                            st.session_state.high_impact_reviews), st.session_state.fact_checks, st.session_state.custom_os_products),
                        file_name="project_aurelia_scenario.json",mime="application/json",use_container_width=True)
-    st.markdown("""
+    st.markdown(tr("""
     **Methodology for the exercise**
 
     - Inherent risk: **Impact × Likelihood**, using integers 1–5.
@@ -575,15 +577,15 @@ with tabs[8]:
     - CSF classification is **illustrative primary mapping**, not a normative NIST requirement.
 
     **Governance caution:** Risk scores, audit slots, and years are demo assumptions. For a real audit plan, validate business criticality, current controls, audit findings, mandatory review cycles, staff-days, specialist skills and approvals. An ISO 27001 certificate does not replace testing the effectiveness of cybersecurity controls.
-    """)
-    st.caption("Source framework: NIST CSF 2.0 — https://www.nist.gov/cyberframework")
+    """))
+    st.caption(tr("Source framework: NIST CSF 2.0 — https://www.nist.gov/cyberframework"))
 
 with tabs[10]:
-    st.subheader("⚠️ High-Impact Risks Requiring Review")
+    st.subheader(tr("⚠️ High-Impact Risks Requiring Review"))
     st.caption(
-        "Additional professional-judgment workflow — NOT an automatic Critical rating. "
+        tr("Additional professional-judgment workflow — NOT an automatic Critical rating. "
         "Illustrative rule: Impact 5 and Likelihood 1–2, or Impact 4 and Likelihood 1. "
-        "The original impact × likelihood score, band and calculated audit schedule remain unchanged."
+        "The original impact × likelihood score, band and calculated audit schedule remain unchanged.")
     )
     candidates = review_candidates(planned)
     review_rows = []
@@ -596,11 +598,11 @@ with tabs[10]:
             "Review status": review_status(r, st.session_state.high_impact_reviews),
         })
     if not review_rows:
-        st.success("No areas meet the illustrative high-consequence review rule in this scenario.")
+        st.success(tr("No areas meet the illustrative high-consequence review rule in this scenario."))
     else:
         st.dataframe(pd.DataFrame(review_rows), hide_index=True, use_container_width=True)
         area = st.selectbox(
-            "Select flagged audit area",
+            tr("Select flagged audit area"),
             options=[r["id"] for r in candidates],
             format_func=lambda i: next(f"{r['id']:02d} · {r['audit_unit']}" for r in candidates if r["id"] == i),
             key="high_impact_unit",
@@ -608,56 +610,56 @@ with tabs[10]:
         chosen = next(r for r in candidates if r["id"] == area)
         previous = st.session_state.high_impact_reviews.get(str(area), {})
         if previous and review_status(chosen, st.session_state.high_impact_reviews) == "Re-review required":
-            st.warning("The impact or likelihood changed since the previous decision. Reassess and save a new decision.")
+            st.warning(tr("The impact or likelihood changed since the previous decision. Reassess and save a new decision."))
         st.markdown(
-            f"**Original rating:** {chosen['impact']} × {chosen['likelihood']} = "
+            tr(f"**Original rating:** {chosen['impact']} × {chosen['likelihood']} = "
             f"{chosen['score']}/25 ({chosen['band']}) · **Calculated year:** "
-            f"{chosen['year'] or 'Unplanned'}"
+            f"{chosen['year'] or 'Unplanned'}")
         )
         st.info(
-            "Before documenting a decision, assess why likelihood is low, the criticality "
+            tr("Before documenting a decision, assess why likelihood is low, the criticality "
             "of the affected function, single points of failure, recovery arrangements, "
-            "previous audits and open recommendations."
+            "previous audits and open recommendations.")
         )
         with st.form(key=f"high_impact_review_form_{area}"):
             options = list(DECISIONS)
             default_choice = previous.get("decision", options[0])
-            decision = st.selectbox("Proposed audit treatment", options,
-                                    index=options.index(default_choice) if default_choice in options else 0)
+            decision = st.selectbox(tr("Proposed audit treatment"), options,
+                                    index=options.index(default_choice) if default_choice in options else 0, format_func=tr)
             rationale = st.text_area(
-                "Document the professional rationale (required; fictional training data only)",
+                tr("Document the professional rationale (required; fictional training data only)"),
                 value=previous.get("rationale", ""), height=145,
                 max_chars=2000,
-                help="Record why the high-consequence area warrants this treatment; do not enter real institutional data.",
+                help=tr("Record why the high-consequence area warrants this treatment; do not enter real institutional data."),
             )
             reviewer = st.text_input(
-                "Reviewer / role (optional, fictional)",
+                tr("Reviewer / role (optional, fictional)"),
                 value=previous.get("reviewer", ""), max_chars=100,
             )
-            submitted = st.form_submit_button("✅ Save documented decision", type="primary")
+            submitted = st.form_submit_button(tr("✅ Save documented decision"), type="primary")
         if submitted:
             try:
                 saved = save_review(chosen, decision, rationale, reviewer)
                 st.session_state.high_impact_reviews[str(area)] = saved
-                st.success("Decision documented for this audit area. It does not alter the audit plan.")
+                st.success(tr("Decision documented for this audit area. It does not alter the audit plan."))
             except ValueError as exc:
                 st.error(str(exc))
         st.caption(
-            "To include an area in a different audit year, make a separately authorized change "
+            tr("To include an area in a different audit year, make a separately authorized change "
             "under Audit Universe → Required year and Apply changes. The review decision alone "
-            "never edits the planning algorithm."
+            "never edits the planning algorithm.")
         )
     st.download_button(
-        "⬇ Download review decisions (JSON)",
+        tr("⬇ Download review decisions (JSON)"),
         data=json.dumps({"project": "Aurelia", "high_impact_reviews": normalize_reviews(
             st.session_state.high_impact_reviews)}, ensure_ascii=False, indent=2),
         file_name="aurelia_high_impact_reviews.json", mime="application/json",
         use_container_width=True,
     )
     st.caption(
-        "Review decisions are session-local. Export the full scenario JSON to retain them; "
+        tr("Review decisions are session-local. Export the full scenario JSON to retain them; "
         "they can be restored through Load saved scenario. A risk classification rule "
-        "must be approved separately before institutional use."
+        "must be approved separately before institutional use.")
     )
 
 with tabs[11]:
@@ -669,4 +671,4 @@ with tabs[12]:
 st.divider()
 render_v21(tabs[9], planned, capacity)
 
-st.caption("PROJECT AURELIA WEB DEMO • Fictional exercise • 2027–2029 • Live AI may send sample scenario data to OpenRouter or Google Gemini • No institutional data • Human validation required")
+st.caption(tr("PROJECT AURELIA WEB DEMO • Fictional exercise • 2027–2029 • Live AI may send sample scenario data to OpenRouter or Google Gemini • No institutional data • Human validation required"))

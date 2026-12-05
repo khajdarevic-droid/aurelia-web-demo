@@ -12,6 +12,7 @@ import re
 import requests
 import pandas as pd
 import streamlit as st
+from ui_i18n import tr
 
 from version_commands import version_guide
 from pqc_center import render_pqc_center
@@ -276,117 +277,117 @@ def _save_check(category, query, result, source, audit_id):
 
 
 def render_fact_center(audits):
-    st.subheader("🔎 Evidence & Fact-Check Center")
-    st.caption("Public-source checks for audit planning. No AI tokens used. No changes to impact, likelihood or audit year.")
-    st.warning("PUBLIC DEMO ONLY: Search product/version names and public CVE IDs. Do not enter internal hostnames, system inventories, vulnerabilities linked to your organization or confidential information.")
+    st.subheader(tr("🔎 Evidence & Fact-Check Center"))
+    st.caption(tr("Public-source checks for audit planning. No AI tokens used. No changes to impact, likelihood or audit year."))
+    st.warning(tr("PUBLIC DEMO ONLY: Search product/version names and public CVE IDs. Do not enter internal hostnames, system inventories, vulnerabilities linked to your organization or confidential information."))
     area_options={0:"Not linked to a particular audit"}
     area_options.update({int(a["id"]):f'{a["id"]:02d} · {a["audit_unit"]}' for a in audits})
-    linked=st.selectbox("Link check to audit area (optional)",list(area_options),
+    linked=st.selectbox(tr("Link check to audit area (optional)"),list(area_options),
                         format_func=lambda x:area_options[x],key="fact_linked_audit")
     if "fact_checks" not in st.session_state:
         st.session_state.fact_checks=[]
-    sections=st.tabs(["OS lifecycle", "CVE & CISA KEV", "Standards & protocols",
-                      "🔐 PQC Readiness", "Saved checks"])
+    sections=st.tabs([tr("OS lifecycle"), tr("CVE & CISA KEV"), tr("Standards & protocols"),
+                      tr("🔐 PQC Readiness"), tr("Saved checks")])
     with sections[0]:
-        st.markdown("#### Check public OS, network software and hypervisor lifecycles")
-        st.caption("Check indexed public release dates where available. For IBM, Oracle, Cisco, Juniper and many hypervisors, vendor lifecycle policies, software fix levels, hardware models and contracts may need separate manual verification.")
-        mode = st.radio("Lookup method", ["Curated products", "Search public product catalogue", "My added products"], horizontal=True, key="fact_os_method")
+        st.markdown(tr("#### Check public OS, network software and hypervisor lifecycles"))
+        st.caption(tr("Check indexed public release dates where available. For IBM, Oracle, Cisco, Juniper and many hypervisors, vendor lifecycle policies, software fix levels, hardware models and contracts may need separate manual verification."))
+        mode = st.radio(tr("Lookup method"), ["Curated products", "Search public product catalogue", "My added products"], horizontal=True, key="fact_os_method", format_func=tr)
         product = None
         slug = None
         vendor_url = ""
         version_hint = ""
         valid_auto = False
         if mode == "Curated products":
-            product = st.selectbox("OS / network platform / hypervisor", list(OS_PRODUCTS), key="fact_os_product")
+            product = st.selectbox(tr("OS / network platform / hypervisor"), list(OS_PRODUCTS), key="fact_os_product", format_func=tr)
             slug, vendor_url = OS_PRODUCTS[product]
-            st.caption("An item on this list is NOT proof that the public catalogue supports automated checking of that product.")
+            st.caption(tr("An item on this list is NOT proof that the public catalogue supports automated checking of that product."))
             valid_auto = True
         elif mode == "Search public product catalogue":
-            if st.button("Load / refresh product catalogue", key="fact_load_catalog"):
+            if st.button(tr("Load / refresh product catalogue"), key="fact_load_catalog"):
                 try:
-                    with st.spinner("Loading product catalogue..."):
+                    with st.spinner(tr("Loading product catalogue...")):
                         st.session_state.fact_os_catalog = fetch_os_catalog()
                 except (RuntimeError, ValueError) as err:
                     st.error(str(err))
             catalog = st.session_state.get("fact_os_catalog") or {}
             if catalog:
-                term = st.text_input("Search product name (e.g., aix, esxi, junos, oracle)", key="fact_catalog_search").strip().lower()
+                term = st.text_input(tr("Search product name (e.g., aix, esxi, junos, oracle)"), key="fact_catalog_search").strip().lower()
                 matches = [(key, label) for key, label in catalog.items()
                            if term and (term in key or term in label.lower())][:100]
                 if matches:
-                    slug = st.selectbox("Matching catalogue entry", [k for k, _ in matches],
+                    slug = st.selectbox(tr("Matching catalogue entry"), [k for k, _ in matches],
                                         format_func=lambda k: f"{catalog[k]} ({k})", key="fact_catalog_pick")
                     product = catalog[slug]
                     valid_auto = True
-                    st.caption("This product ID was found in the public catalogue; the returned lifecycle data still requires vendor confirmation.")
+                    st.caption(tr("This product ID was found in the public catalogue; the returned lifecycle data still requires vendor confirmation."))
                 elif term:
-                    st.info("No exact public catalogue match. Add the product below for a vendor-based check instead.")
+                    st.info(tr("No exact public catalogue match. Add the product below for a vendor-based check instead."))
             else:
-                st.info("Click Load / refresh product catalogue to search available public product IDs.")
+                st.info(tr("Click Load / refresh product catalogue to search available public product IDs."))
         else:
             items = normalize_custom_products(st.session_state.get("custom_os_products", []))
             if items:
-                idx = st.selectbox("Added product", range(len(items)), format_func=lambda i:
+                idx = st.selectbox(tr("Added product"), range(len(items)), format_func=lambda i:
                                    items[i]["name"] + (" — " + items[i]["version"] if items[i]["version"] else ""),
                                    key="fact_custom_pick")
                 custom = items[idx]
                 product, version_hint = custom["name"], custom["version"]
                 vendor_url = VENDOR_REFERENCES.get(custom["vendor"], "")
-                st.info("Manually added products are treated as **Requires vendor verification** until matched to a live catalogue entry. No support date is assumed.")
+                st.info(tr("Manually added products are treated as **Requires vendor verification** until matched to a live catalogue entry. No support date is assumed."))
             else:
-                st.info("No manually added products yet. Add one using the form below.")
+                st.info(tr("No manually added products yet. Add one using the form below."))
         if product and vendor_url:
-            st.markdown(f"Vendor support reference: {vendor_url}")
+            st.markdown(tr(f"Vendor support reference: {vendor_url}"))
         if product:
             custom_vendor = custom["vendor"] if mode == "My added products" and items else ""
             guide = version_guide(product, custom_vendor)
-            with st.expander("🖥️ How to check the installed version (read-only commands)", expanded=True):
-                st.caption("Use these commands **on the authorized target device or host**, NOT on the public Aurelia website. They only display version/build information; no commands are executed by Aurelia.")
+            with st.expander(tr("🖥️ How to check the installed version (read-only commands)"), expanded=True):
+                st.caption(tr("Use these commands **on the authorized target device or host**, NOT on the public Aurelia website. They only display version/build information; no commands are executed by Aurelia."))
                 if guide["commands"]:
-                    st.markdown(f"**Product family:** {guide['family']}  ")
-                    st.markdown(f"**Where to run:** {guide['where']}")
+                    st.markdown(tr(f"**Product family:** {guide['family']}  "))
+                    st.markdown(tr(f"**Where to run:** {guide['where']}"))
                     if guide["generic"]:
-                        st.warning("Product-family match only. Verify command applicability against the exact model, release and vendor guide.")
+                        st.warning(tr("Product-family match only. Verify command applicability against the exact model, release and vendor guide."))
                     for command, meaning in guide["commands"]:
                         st.code(command, language="powershell" if guide["family"] in ("Windows", "Windows Server", "Microsoft Hyper-V") else "bash")
-                        st.caption("Shows: " + meaning)
-                    st.markdown("**Command reference:** " + guide["source"])
+                        st.caption(tr("Shows: " + meaning))
+                    st.markdown(tr("**Command reference:** " + guide["source"]))
                 else:
-                    st.info("No verified generic command for this product. Consult its vendor guide; do not assume another platform's commands apply.")
-                st.warning("Version identification ≠ vendor support verification. Match exact product edition, build, patches, hardware and support contract to official lifecycle notices. Never paste real internal command output or hostnames into this public demo.")
+                    st.info(tr("No verified generic command for this product. Consult its vendor guide; do not assume another platform's commands apply."))
+                st.warning(tr("Version identification ≠ vendor support verification. Match exact product edition, build, patches, hardware and support contract to official lifecycle notices. Never paste real internal command output or hostnames into this public demo."))
         windows_match = None
         # The optional identifier only uses user-provided public build numbers.
         # It never reads the visitor's OS or executes local commands.
         if product == "Windows" and mode == "Curated products":
-            with st.expander("🪟 Identify Windows 11 release from OS Build", expanded=True):
-                st.caption("Enter only a Windows version/build, not a hostname, username or system inventory. "
-                           "Use `winver` on the device to confirm the displayed Windows edition and release.")
-                win_build = st.text_input("Windows OS Build", value="", max_chars=32,
-                                          placeholder="e.g. 26300.9974", key="fact_windows_build")
-                win_edition = st.selectbox("Windows edition", ["Pro", "Home", "Enterprise", "Education"],
-                                            key="fact_windows_edition")
+            with st.expander(tr("🪟 Identify Windows 11 release from OS Build"), expanded=True):
+                st.caption(tr("Enter only a Windows version/build, not a hostname, username or system inventory. "
+                           "Use `winver` on the device to confirm the displayed Windows edition and release."))
+                win_build = st.text_input(tr("Windows OS Build"), value="", max_chars=32,
+                                          placeholder=tr("e.g. 26300.9974"), key="fact_windows_build")
+                win_edition = st.selectbox(tr("Windows edition"), ["Pro", "Home", "Enterprise", "Education"],
+                                            key="fact_windows_edition", format_func=tr)
                 if win_build.strip():
                     windows_match = identify_windows_11_release(win_build, win_edition)
                     if windows_match:
-                        st.info(f"Identified: **Windows 11 {windows_match['release']} – {win_edition}** "
+                        st.info(tr(f"Identified: **Windows 11 {windows_match['release']} – {win_edition}** "
                                 f"(build family {windows_match['build']}). "
-                                f"Catalogue release: **`{windows_match['catalog_release']}`**.")
-                        st.caption("This mapping is a curated identification aid, NOT a live vendor check. "
+                                f"Catalogue release: **`{windows_match['catalog_release']}`**."))
+                        st.caption(tr("This mapping is a curated identification aid, NOT a live vendor check. "
                                    "Fetch public release cycles below to obtain a dated support assessment, "
-                                   "then verify the exact edition/build and lifecycle conditions with Microsoft.")
+                                   "then verify the exact edition/build and lifecycle conditions with Microsoft."))
                     else:
-                        st.warning("Build/edition not recognized in the curated Windows 11 mapping. "
+                        st.warning(tr("Build/edition not recognized in the curated Windows 11 mapping. "
                                    "Check the output of `winver` and use the Microsoft release documentation. "
-                                   "No support status has been inferred.")
-                st.markdown("Microsoft release documentation: " + MICROSOFT_RELEASE_HEALTH)
-        if valid_auto and slug and st.button("Fetch public release cycles", key="fact_fetch_os", type="primary"):
+                                   "No support status has been inferred."))
+                st.markdown(tr("Microsoft release documentation: " + MICROSOFT_RELEASE_HEALTH))
+        if valid_auto and slug and st.button(tr("Fetch public release cycles"), key="fact_fetch_os", type="primary"):
             try:
-                with st.spinner("Checking indexed public lifecycle data..."):
+                with st.spinner(tr("Checking indexed public lifecycle data...")):
                     data = fetch_os_product(slug)
                 result = data.get("result", {})
                 entries = result.get("releases", []) if isinstance(result, dict) else []
                 if not entries:
-                    st.warning("The source returned no release dates. Verify the product and its exact version with the vendor.")
+                    st.warning(tr("The source returned no release dates. Verify the product and its exact version with the vendor."))
                 else:
                     rows = []
                     for r in entries:
@@ -400,7 +401,7 @@ def render_fact_center(audits):
                     st.session_state.fact_os_last = {"product": product, "rows": rows,
                         "source": SOURCE_EOF.format(slug), "vendor": vendor_url}
             except (RuntimeError, ValueError) as err:
-                st.warning("Automated lifecycle verification unavailable. Use the vendor reference or add the product for a documented manual check. " + str(err)[:160])
+                st.warning(tr("Automated lifecycle verification unavailable. Use the vendor reference or add the product for a documented manual check. " + str(err)[:160]))
         last = st.session_state.get("fact_os_last")
         if last and product and last.get("product") == product:
             st.dataframe(pd.DataFrame(last["rows"]), hide_index=True, use_container_width=True)
@@ -410,62 +411,62 @@ def render_fact_center(audits):
                 matching_option = next((name for name in options
                                         if str(name).lower() == str(match_release).lower()), None)
                 if match_release and not matching_option:
-                    st.warning(f"Identified release `{match_release}` is not present in the fetched "
-                               "catalogue response. Verify it with Microsoft; no lifecycle status is assumed.")
-                selected = st.selectbox("Release to record", options,
+                    st.warning(tr(f"Identified release `{match_release}` is not present in the fetched "
+                               "catalogue response. Verify it with Microsoft; no lifecycle status is assumed."))
+                selected = st.selectbox(tr("Release to record"), options,
                                         index=options.index(matching_option) if matching_option else 0,
-                                        key=f"fact_release_{matching_option}" if matching_option else "fact_release")
+                                        key=f"fact_release_{matching_option}" if matching_option else "fact_release", format_func=tr)
                 if matching_option:
-                    st.caption("The identified Windows release is preselected for recording. "
-                               "Support dates come from the fetched public lifecycle catalogue.")
+                    st.caption(tr("The identified Windows release is preselected for recording. "
+                               "Support dates come from the fetched public lifecycle catalogue."))
                 chosen = next((r for r in last["rows"] if r["Release"] == selected), None)
                 if chosen:
-                    st.info(f"**{selected}** — {chosen['Assessment']}; EOL: {chosen['EOL']}. Check vendor-specific terms and paid support before an audit conclusion.")
-                    if st.button("Save lifecycle check", key="fact_os_save"):
+                    st.info(tr(f"**{selected}** — {chosen['Assessment']}; EOL: {chosen['EOL']}. Check vendor-specific terms and paid support before an audit conclusion."))
+                    if st.button(tr("Save lifecycle check"), key="fact_os_save"):
                         _save_check("OS lifecycle", product + " " + str(selected),
                             f"EOL: {chosen['EOL']}; active: {chosen['Active support end']}; extended: {chosen['Extended support end']}; status: {chosen['Assessment']}",
                             last["source"], linked)
-                        st.success("Saved in this session. Export scenario JSON to preserve it.")
+                        st.success(tr("Saved in this session. Export scenario JSON to preserve it."))
             if last.get("vendor"):
-                st.markdown("Vendor reference: " + last["vendor"])
+                st.markdown(tr("Vendor reference: " + last["vendor"]))
         if mode == "My added products" and product:
-            if st.button("Save vendor review needed", key="fact_custom_save"):
+            if st.button(tr("Save vendor review needed"), key="fact_custom_save"):
                 _save_check("OS lifecycle", product + (" " + version_hint if version_hint else ""),
                             "Requires vendor verification: no end-of-support date established by this app.",
                             vendor_url or "Vendor reference not provided", linked)
-                st.success("Review item saved with status Requires vendor verification.")
-        with st.expander("➕ Add a new OS, network platform or hypervisor", expanded=False):
-            st.caption("Register a public product family and version. This does not automatically validate the product or its support dates. Do not enter hostnames or internal inventory information.")
+                st.success(tr("Review item saved with status Requires vendor verification."))
+        with st.expander(tr("➕ Add a new OS, network platform or hypervisor"), expanded=False):
+            st.caption(tr("Register a public product family and version. This does not automatically validate the product or its support dates. Do not enter hostnames or internal inventory information."))
             with st.form("fact_add_custom_form", clear_on_submit=True):
-                new_name = st.text_input("Product / OS / hypervisor name", max_chars=120,
-                                         placeholder="e.g., IBM PowerVM VIOS or Oracle VM VirtualBox")
-                new_vendor = st.selectbox("Vendor", list(VENDOR_REFERENCES), key="fact_custom_vendor")
-                new_version = st.text_input("Public release or version (optional)", max_chars=80,
-                                            placeholder="e.g., 4.1.2 / 7.3 TL4")
-                add_it = st.form_submit_button("Add product to my list")
+                new_name = st.text_input(tr("Product / OS / hypervisor name"), max_chars=120,
+                                         placeholder=tr("e.g., IBM PowerVM VIOS or Oracle VM VirtualBox"))
+                new_vendor = st.selectbox(tr("Vendor"), list(VENDOR_REFERENCES), key="fact_custom_vendor", format_func=tr)
+                new_version = st.text_input(tr("Public release or version (optional)"), max_chars=80,
+                                            placeholder=tr("e.g., 4.1.2 / 7.3 TL4"))
+                add_it = st.form_submit_button(tr("Add product to my list"))
             if add_it:
                 if not new_name.strip():
-                    st.error("Enter the public product name.")
+                    st.error(tr("Enter the public product name."))
                 else:
                     current = normalize_custom_products(st.session_state.get("custom_os_products", []))
                     candidate = {"name": new_name.strip(), "vendor": new_vendor,
                                  "version": new_version.strip(), "slug": ""}
                     updated = normalize_custom_products(current + [candidate])
                     if len(updated) == len(current):
-                        st.warning("Already in your product list or maximum of 80 entries reached.")
+                        st.warning(tr("Already in your product list or maximum of 80 entries reached."))
                     else:
                         st.session_state.custom_os_products = updated
-                        st.success("Added. Choose My added products to save a vendor-verification check, or search the public catalogue for this product.")
-        st.caption("Saved products and fact checks are included in Export scenario (JSON). No AI tokens are consumed, and audit ratings are never automatically changed.")
+                        st.success(tr("Added. Choose My added products to save a vendor-verification check, or search the public catalogue for this product."))
+        st.caption(tr("Saved products and fact checks are included in Export scenario (JSON). No AI tokens are consumed, and audit ratings are never automatically changed."))
     with sections[1]:
-        st.markdown("#### CVE detail and known exploitation status")
-        cve=st.text_input("Public CVE identifier",value="CVE-2024-3400",max_chars=25,key="fact_cve").strip().upper()
-        if st.button("Check CVE and CISA KEV",key="fact_fetch_cve",type="primary"):
+        st.markdown(tr("#### CVE detail and known exploitation status"))
+        cve=st.text_input(tr("Public CVE identifier"),value="CVE-2024-3400",max_chars=25,key="fact_cve").strip().upper()
+        if st.button(tr("Check CVE and CISA KEV"),key="fact_fetch_cve",type="primary"):
             if not CVE_PATTERN.fullmatch(cve):
-                st.error("Use a valid public CVE format, e.g. CVE-2024-3400.")
+                st.error(tr("Use a valid public CVE format, e.g. CVE-2024-3400."))
             else:
                 try:
-                    with st.spinner("Checking public vulnerability sources..."):
+                    with st.spinner(tr("Checking public vulnerability sources...")):
                         nvd=fetch_nvd(cve)
                         kev=fetch_kev()
                     vulnerabilities=nvd.get("vulnerabilities") or []
@@ -482,46 +483,46 @@ def render_fact_center(audits):
                     st.error(str(err))
         last=st.session_state.get("fact_cve_last")
         if last and last["id"]==cve:
-            st.markdown("**NVD synopsis:** "+last["summary"][:600])
+            st.markdown(tr("**NVD synopsis:** "+last["summary"][:600]))
             if last["kev"]:
                 k=last["kev"]
-                st.warning("CISA KEV: " + str(k.get("vulnerabilityName",""))[:180])
-                st.write("Date added:",k.get("dateAdded","Unknown"))
-                st.write("Required action (CISA catalog):",str(k.get("requiredAction","Not stated"))[:400])
+                st.warning(tr("CISA KEV: " + str(k.get("vulnerabilityName",""))[:180]))
+                st.write(tr("Date added:"),k.get("dateAdded","Unknown"))
+                st.write(tr("Required action (CISA catalog):"),str(k.get("requiredAction","Not stated"))[:400])
             else:
-                st.info("Not in the fetched KEV list. This does NOT establish the CVE is unexploited or unimportant.")
-            st.markdown(f"NVD detail: {last['source']}")
-            st.markdown("CISA KEV catalog: https://www.cisa.gov/known-exploited-vulnerabilities-catalog")
-            if st.button("Save vulnerability check",key="fact_cve_save"):
+                st.info(tr("Not in the fetched KEV list. This does NOT establish the CVE is unexploited or unimportant."))
+            st.markdown(tr(f"NVD detail: {last['source']}"))
+            st.markdown(tr("CISA KEV catalog: https://www.cisa.gov/known-exploited-vulnerabilities-catalog"))
+            if st.button(tr("Save vulnerability check"),key="fact_cve_save"):
                 _save_check("CVE intelligence",cve,last["summary"],last["source"],linked)
-                st.success("Saved in this session. Export scenario JSON to preserve it.")
+                st.success(tr("Saved in this session. Export scenario JSON to preserve it."))
     with sections[2]:
-        st.markdown("#### Authoritative reference directory")
-        st.caption("These are curated official documents—not automated claims that their requirements apply to your organization. Publication versions and applicability require reviewer confirmation.")
-        item=st.selectbox("Reference",list(STANDARD_REFERENCES),key="fact_standard")
+        st.markdown(tr("#### Authoritative reference directory"))
+        st.caption(tr("These are curated official documents—not automated claims that their requirements apply to your organization. Publication versions and applicability require reviewer confirmation."))
+        item=st.selectbox(tr("Reference"),list(STANDARD_REFERENCES),key="fact_standard", format_func=tr)
         label,url=STANDARD_REFERENCES[item]
-        st.markdown(f"**{item}** — {label}")
-        st.markdown(f"Official reference: {url}")
-        st.info("Verification status: **Reference identified; content/current edition NOT independently verified by the app**. Open the official source, examine publication date/revisions and document applicability.")
-        if st.button("Save reference for review",key="fact_save_standard"):
+        st.markdown(tr(f"**{item}** — {label}"))
+        st.markdown(tr(f"Official reference: {url}"))
+        st.info(tr("Verification status: **Reference identified; content/current edition NOT independently verified by the app**. Open the official source, examine publication date/revisions and document applicability."))
+        if st.button(tr("Save reference for review"),key="fact_save_standard"):
             _save_check("Standards reference",item,"Official reference identified; content, revision and applicability require manual verification",url,linked)
-            st.success("Reference saved; this is not proof of compliance.")
+            st.success(tr("Reference saved; this is not proof of compliance."))
     with sections[3]:
         render_pqc_center(linked, _save_check, normalize_checks(st.session_state.fact_checks))
     with sections[4]:
         checks=normalize_checks(st.session_state.fact_checks)
-        st.metric("Saved public-source checks",len(checks))
+        st.metric(tr("Saved public-source checks"),len(checks))
         if checks:
             st.dataframe(pd.DataFrame(checks),hide_index=True,use_container_width=True)
-            st.download_button("Download verification log (CSV)",
+            st.download_button(tr("Download verification log (CSV)"),
                     data=pd.DataFrame(checks).to_csv(index=False).encode("utf-8-sig"),
                     file_name="aurelia_fact_checks.csv",mime="text/csv",key="fact_csv")
-            st.download_button("Download verification log (JSON)",
+            st.download_button(tr("Download verification log (JSON)"),
                     data=json.dumps(checks,ensure_ascii=False,indent=2),
                     file_name="aurelia_fact_checks.json",mime="application/json",key="fact_json")
-            if st.button("Clear saved checks in this session",key="fact_clear"):
+            if st.button(tr("Clear saved checks in this session"),key="fact_clear"):
                 st.session_state.fact_checks=[]
                 st.rerun()
         else:
-            st.info("No checks saved. Perform a lookup and save the result first.")
-        st.caption("Checks persist in the scenario JSON, but are not institutional evidence; revalidate dated findings before using them.")
+            st.info(tr("No checks saved. Perform a lookup and save the result first."))
+        st.caption(tr("Checks persist in the scenario JSON, but are not institutional evidence; revalidate dated findings before using them."))

@@ -11,6 +11,7 @@ import re
 
 import requests
 import streamlit as st
+from ui_i18n import tr
 
 # Static catalogue backed by official NIST publication pages. The catalogue
 # describes publications, not a live claim that a deployment is compliant.
@@ -221,132 +222,132 @@ def pqc_ai_context(checks, audit_id: int) -> str:
 
 def render_pqc_center(linked: int, save_check, checks) -> None:
     """Embedded section; save_check is the existing Fact Center callback."""
-    st.markdown("#### 🔐 PQC Readiness & Standards Verification")
-    st.caption("Public-source references + auditor evidence planning. No infrastructure scans, "
-               "AI requests, impact/likelihood changes or automatic compliance assertions.")
-    st.warning("PUBLIC DEMO ONLY: Use fictional or public product names. Do not enter "
-               "internal crypto inventories, certificates, system identifiers or confidential findings.")
+    st.markdown(tr("#### 🔐 PQC Readiness & Standards Verification"))
+    st.caption(tr("Public-source references + auditor evidence planning. No infrastructure scans, "
+               "AI requests, impact/likelihood changes or automatic compliance assertions."))
+    st.warning(tr("PUBLIC DEMO ONLY: Use fictional or public product names. Do not enter "
+               "internal crypto inventories, certificates, system identifiers or confidential findings."))
 
-    subtabs = st.tabs(["NIST references", "Migration guidance", "Evidence checklist", "Vendor tracker", "AI-ready context"])
+    subtabs = st.tabs([tr("NIST references"), tr("Migration guidance"), tr("Evidence checklist"), tr("Vendor tracker"), tr("AI-ready context")])
 
     with subtabs[0]:
-        group_name = st.selectbox("Algorithm / reference category", list(PQC_REFERENCE_GROUPS),
-                                  key="pqc_reference_group")
-        ref_name = st.selectbox("Cryptographic algorithm / official reference",
-                                PQC_REFERENCE_GROUPS[group_name], key="pqc_reference_by_group")
+        group_name = st.selectbox(tr("Algorithm / reference category"), list(PQC_REFERENCE_GROUPS),
+                                  key="pqc_reference_group", format_func=tr)
+        ref_name = st.selectbox(tr("Cryptographic algorithm / official reference"),
+                                PQC_REFERENCE_GROUPS[group_name], key="pqc_reference_by_group", format_func=tr)
         ref = PQC_REFERENCES[ref_name]
         if group_name == "Classical (quantum-vulnerable)":
-            st.warning("This is classical, quantum-vulnerable public-key cryptography, NOT PQC. "
+            st.warning(tr("This is classical, quantum-vulnerable public-key cryptography, NOT PQC. "
                        "Its inclusion helps identify dependencies for a risk-based migration review; "
-                       "a published classical standard does NOT establish quantum resistance.")
+                       "a published classical standard does NOT establish quantum resistance."))
         elif group_name == "Post-quantum (in development)":
-            st.warning("Selected/in-development algorithm: NOT a final NIST standard. "
-                       "Check the official NIST page before referencing it in audit work.")
+            st.warning(tr("Selected/in-development algorithm: NOT a final NIST standard. "
+                       "Check the official NIST page before referencing it in audit work."))
         elif group_name == "Symmetric (comparison)":
-            st.info("Symmetric cryptography has a different quantum-risk profile from public-key RSA/ECC. "
+            st.info(tr("Symmetric cryptography has a different quantum-risk profile from public-key RSA/ECC. "
                     "Do not infer that AES needs the same kind of PQC migration. Review key sizes, "
-                    "use cases and protection periods separately.")
+                    "use cases and protection periods separately."))
         elif ref_name.startswith(("LMS", "XMSS")):
-            st.warning("Stateful hash-based signatures require strict private-key state management. "
-                       "State reuse or rollback can invalidate security; they are not general drop-in replacements.")
-        st.markdown(f"**Publication/project:** {ref_name}")
-        st.write("**Published status (curated):** " + ref["status"])
-        st.write("**Purpose:** " + ref["purpose"])
-        st.write("**Audit consideration:** " + ref["audit"])
-        st.markdown("Official NIST source: " + ref["url"])
-        st.info("The published status above is a curated reference, not an automatically "
-                "parsed live publication status. Confirm revisions and applicability on the official page.")
-        if st.button("Check official page availability", key="pqc_http_check"):
+            st.warning(tr("Stateful hash-based signatures require strict private-key state management. "
+                       "State reuse or rollback can invalidate security; they are not general drop-in replacements."))
+        st.markdown(tr(f"**Publication/project:** {ref_name}"))
+        st.write(tr("**Published status (curated):** " + ref["status"]))
+        st.write(tr("**Purpose:** " + ref["purpose"]))
+        st.write(tr("**Audit consideration:** " + ref["audit"]))
+        st.markdown(tr("Official NIST source: " + ref["url"]))
+        st.info(tr("The published status above is a curated reference, not an automatically "
+                "parsed live publication status. Confirm revisions and applicability on the official page."))
+        if st.button(tr("Check official page availability"), key="pqc_http_check"):
             st.session_state.pqc_last_reachability = (ref_name, official_url_status(ref["url"]))
         last = st.session_state.get("pqc_last_reachability")
         if last and last[0] == ref_name:
             outcome = last[1]
             if outcome["reachable"]:
-                st.success(f"Official page reachable (HTTP {outcome['http_status']}) at {outcome['checked_at']} UTC. "
-                           "Page contents, revision and applicability were NOT verified automatically.")
+                st.success(tr(f"Official page reachable (HTTP {outcome['http_status']}) at {outcome['checked_at']} UTC. "
+                           "Page contents, revision and applicability were NOT verified automatically."))
             else:
-                st.warning(f"Page availability not confirmed (HTTP/result: {outcome['http_status']}). "
-                           "Open the official source manually.")
-        if st.button("Save PQC reference for review", key="pqc_ref_save"):
+                st.warning(tr(f"Page availability not confirmed (HTTP/result: {outcome['http_status']}). "
+                           "Open the official source manually."))
+        if st.button(tr("Save PQC reference for review"), key="pqc_ref_save"):
             save_check("PQC reference", ref_name,
                        "Official reference identified; revision, applicability and any compliance require manual review. "
                        + ref["status"], ref["url"], linked)
-            st.success("Reference recorded in the existing Saved checks log.")
+            st.success(tr("Reference recorded in the existing Saved checks log."))
 
     with subtabs[1]:
-        st.markdown("**PQC transition — official NIST guidance**")
-        st.markdown("- **FIPS 203, 204, 205:** finalized in August 2024.")
-        st.markdown("- **NIST IR 8547:** final transition guidance published October 27, 2026.")
-        st.markdown("- A **2035 transition target** is discussed in the NIST context; do not treat it "
-                    "as a legal deadline for every organization.")
-        st.markdown("Official source: https://csrc.nist.gov/pubs/ir/8547/final")
-        st.markdown("Official inventory guidance: https://www.nccoe.nist.gov/applied-cryptography/migration-to-pqc")
-        st.info("Audit question: Does the organization have a risk-based, approved roadmap "
-                "covering long-lived sensitive data, prioritization, suppliers, PKI/HSM and crypto agility?")
-        if st.button("Save transition guidance reference", key="pqc_timeline_save"):
+        st.markdown(tr("**PQC transition — official NIST guidance**"))
+        st.markdown(tr("- **FIPS 203, 204, 205:** finalized in August 2024."))
+        st.markdown(tr("- **NIST IR 8547:** final transition guidance published October 27, 2026."))
+        st.markdown(tr("- A **2035 transition target** is discussed in the NIST context; do not treat it "
+                    "as a legal deadline for every organization."))
+        st.markdown(tr("Official source: https://csrc.nist.gov/pubs/ir/8547/final"))
+        st.markdown(tr("Official inventory guidance: https://www.nccoe.nist.gov/applied-cryptography/migration-to-pqc"))
+        st.info(tr("Audit question: Does the organization have a risk-based, approved roadmap "
+                "covering long-lived sensitive data, prioritization, suppliers, PKI/HSM and crypto agility?"))
+        if st.button(tr("Save transition guidance reference"), key="pqc_timeline_save"):
             save_check("PQC transition", "NIST IR 8547 / transition roadmap",
                        "Reference to published NIST transition guidance only; local legal applicability, "
                        "internal migration plan and deadlines NOT verified.",
                        PQC_REFERENCES["PQC transition / NIST IR 8547"]["url"], linked)
-            st.success("Transition reference saved, without a compliance assertion.")
+            st.success(tr("Transition reference saved, without a compliance assertion."))
 
     with subtabs[2]:
-        st.markdown("**Proposed evidence requests**")
-        st.caption("Mark 'considered' to assemble an audit request list. Checked does NOT mean "
-                   "evidence obtained, tested or a control implemented.")
+        st.markdown(tr("**Proposed evidence requests**"))
+        st.caption(tr("Mark 'considered' to assemble an audit request list. Checked does NOT mean "
+                   "evidence obtained, tested or a control implemented."))
         selected = []
         for code, detail in PQC_EVIDENCE:
-            if st.checkbox(f"{code} — {detail}", key="pqc_evidence_" + code.lower().replace(" ", "_")):
+            if st.checkbox(tr(f"{code} — {detail}"), key="pqc_evidence_" + code.lower().replace(" ", "_")):
                 selected.append((code, detail))
-        st.caption(f"{len(selected)} of {len(PQC_EVIDENCE)} evidence topics marked as considered.")
+        st.caption(tr(f"{len(selected)} of {len(PQC_EVIDENCE)} evidence topics marked as considered."))
         if selected:
             request_text = "PQC suggested audit evidence to consider (NOT confirmed):\n" + "\n".join(
                 f"- {code}: {detail}" for code, detail in selected)
-            st.download_button("Download draft evidence request (.txt)", request_text,
+            st.download_button(tr("Download draft evidence request (.txt)"), request_text,
                                file_name="aurelia_pqc_evidence_request.txt", mime="text/plain", key="pqc_evidence_txt")
-            if st.button("Save selected evidence topics", key="pqc_evidence_save"):
+            if st.button(tr("Save selected evidence topics"), key="pqc_evidence_save"):
                 # Save one bounded summary record; never infer successful audit tests.
                 save_check("PQC evidence", "Proposed audit evidence checklist",
                            "Topics to consider (NOT verified or obtained): " + "; ".join(x[0] for x in selected),
                            PQC_REFERENCES["Cryptographic discovery / NIST NCCoE"]["url"], linked)
-                st.success("Draft checklist summary saved. Not evidence of a control.")
+                st.success(tr("Draft checklist summary saved. Not evidence of a control."))
         else:
-            st.info("Select topics to prepare a draft request list.")
+            st.info(tr("Select topics to prepare a draft request list."))
 
     with subtabs[3]:
-        st.markdown("**Vendor / product documentation tracker**")
-        st.caption("Manual documentation review only. A vendor homepage is NOT evidence "
-                   "that a particular hardware/software version supports PQC.")
+        st.markdown(tr("**Vendor / product documentation tracker**"))
+        st.caption(tr("Manual documentation review only. A vendor homepage is NOT evidence "
+                   "that a particular hardware/software version supports PQC."))
         with st.form("pqc_vendor_form", clear_on_submit=False):
-            vendor = st.selectbox("Vendor", list(VENDOR_SOURCES), key="pqc_vendor")
-            product = st.text_input("Public product family (fictional or public only)",
-                                    max_chars=95, key="pqc_vendor_product", placeholder="e.g. example HSM or platform")
-            version = st.text_input("Public version / release (optional)",
+            vendor = st.selectbox(tr("Vendor"), list(VENDOR_SOURCES), key="pqc_vendor", format_func=tr)
+            product = st.text_input(tr("Public product family (fictional or public only)"),
+                                    max_chars=95, key="pqc_vendor_product", placeholder=tr("e.g. example HSM or platform"))
+            version = st.text_input(tr("Public version / release (optional)"),
                                     max_chars=45, key="pqc_vendor_version")
-            assessment = st.selectbox("Document review status",
+            assessment = st.selectbox(tr("Document review status"),
                                       ["Not verified", "Official documentation found (manual review)",
-                                       "Evidence insufficient / version unclear"], key="pqc_vendor_status")
-            submitted = st.form_submit_button("Save vendor review item")
+                                       "Evidence insufficient / version unclear"], key="pqc_vendor_status", format_func=tr)
+            submitted = st.form_submit_button(tr("Save vendor review item"))
         source = VENDOR_SOURCES[vendor]
         if source:
-            st.markdown("Vendor documentation starting point: " + source)
+            st.markdown(tr("Vendor documentation starting point: " + source))
         if submitted:
             if not product.strip():
-                st.error("Enter a public or fictional product family.")
+                st.error(tr("Enter a public or fictional product family."))
             else:
                 label = f"{vendor} / {product.strip()}" + (f" / {version.strip()}" if version.strip() else "")
                 save_check("PQC vendor", label,
                            assessment + "; vendor version support and PQC implementation NOT automatically verified",
                            source or "Vendor-specific source must be located", linked)
-                st.success("Vendor review recorded. This does NOT confirm PQC readiness.")
+                st.success(tr("Vendor review recorded. This does NOT confirm PQC readiness."))
 
     with subtabs[4]:
-        st.markdown("**Context to reuse in the existing AI Advisor / AI Audit Program**")
-        st.caption("Only saved PQC references and auditor-marked review topics are included. "
-                   "There is no automatic AI call or claim that these are verified internal facts.")
+        st.markdown(tr("**Context to reuse in the existing AI Advisor / AI Audit Program**"))
+        st.caption(tr("Only saved PQC references and auditor-marked review topics are included. "
+                   "There is no automatic AI call or claim that these are verified internal facts."))
         context = pqc_ai_context(checks, linked)
         st.code(context, language="text")
-        st.download_button("Download AI-ready context (.txt)", context,
+        st.download_button(tr("Download AI-ready context (.txt)"), context,
                            file_name="aurelia_pqc_ai_context.txt", mime="text/plain", key="pqc_context_txt")
-        st.info("To use: copy the context into the Audit Advisor or Audit Program notes for "
-                "the PQC audit area, then generate a draft. Keep the human-review warning.")
+        st.info(tr("To use: copy the context into the Audit Advisor or Audit Program notes for "
+                "the PQC audit area, then generate a draft. Keep the human-review warning."))
