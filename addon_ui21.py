@@ -16,7 +16,7 @@ def render_v21(tab, planned, capacity):
         st.subheader('🧩 Aurelia 2.1 · Enhanced NIST mapping & assurance history')
         st.caption('ADDITIVE MODULE: original dashboard, scoring, planner, AI and coverage modules have not been replaced.')
         if 'assurance21' not in st.session_state:
-            st.session_state.assurance21=defaults()
+            st.session_state.assurance21=defaults(st.session_state.audits)
         current_map=st.session_state.csf_mapping
         audits=st.session_state.audits
         # When legacy category mappings are edited, remove now-inconsistent subcategory tags
@@ -79,7 +79,7 @@ def render_v21(tab, planned, capacity):
             except ValueError as ex:
                 st.error(str(ex))
 
-        st.markdown('### Planning context across all 15 audit units')
+        st.markdown(f'### Planning context across all {len(planned)} audit units')
         table=[]
         for r in planned:
             m=normalized[str(r['id'])]
