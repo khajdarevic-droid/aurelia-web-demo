@@ -31,7 +31,7 @@ def normalize_reviews(value):
             audit_id = int(raw_key)
         except (ValueError, TypeError):
             raise ValueError("Invalid review audit ID.") from None
-        if not (1 <= audit_id <= 15) or not isinstance(entry, dict):
+        if not (1 <= audit_id <= 100000) or not isinstance(entry, dict):
             raise ValueError("Invalid high-impact review entry.")
         decision = entry.get("decision", "")
         rationale = entry.get("rationale", "")
