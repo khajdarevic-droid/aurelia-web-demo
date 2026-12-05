@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from csf import CATEGORIES, defaults as mapping_defaults, coverage as category_coverage, normalize as normalize_mapping
-from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MODE, cloud_enabled
+from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MODE, GEMINI_MODE, cloud_enabled
 from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
@@ -363,13 +363,13 @@ unit_names = {r["id"]: r["audit_unit"] for r in st.session_state.audits}
 planned_by_id = {r["id"]: r for r in planned}
 
 with tabs[5]:
-    st.subheader("🧠 AI Risk Advisor · Demo or Live Qwen")
-    st.caption("Choose offline illustrative templates or live Qwen (if enabled). Never enter confidential institutional data.")
+    st.subheader("🧠 AI Risk Advisor · Choose AI provider")
+    st.caption("Choose Demo, OpenRouter, or Google Gemini. Each live service has a separate session limit. Use fictional data only.")
     models = get_models()
     if not models:
         st.warning("Demonstration draft generator unavailable.")
     else:
-        st.info("Select Live Qwen to generate an AI draft via OpenRouter, or keep the offline template mode." if cloud_enabled() else "Offline templates are available. Configure OPENROUTER_API_KEY in Streamlit Secrets to enable Live Qwen.")
+        st.info("Choose OpenRouter or Gemini directly; neither service calls the other." if cloud_enabled() else "Demo is available. Add OPENROUTER_API_KEY and/or GEMINI_API_KEY in Streamlit Secrets to enable live AI.")
     selected_model = st.selectbox("Drafting mode", models if models else ["Illustrative templates"], key="risk_model")
     ai_id = st.selectbox("Audit engagement", list(unit_names), format_func=lambda i: f"{i:02d} · {unit_names[i]}", key="ai_risk_id")
     selected_risk = planned_by_id[ai_id]
@@ -385,20 +385,20 @@ with tabs[5]:
         try:
             with st.spinner("Preparing risk commentary..."):
                 output=generate(selected_model,risk_prompt(selected_risk,note,selected_risk['year']))
-            st.session_state.ai_results[f"risk_{ai_id}"]=output
+            st.session_state.ai_results[f"risk_{ai_id}_{selected_model}"]=output
         except RuntimeError as err:
             st.error(str(err))
-    current_result=st.session_state.ai_results.get(f"risk_{ai_id}")
+    current_result=st.session_state.ai_results.get(f"risk_{ai_id}_{selected_model}")
     if current_result:
-        st.markdown("#### Live AI draft — human review required" if selected_model == CLOUD_MODE else "#### Illustrative template — NOT live AI")
+        st.markdown("#### Live AI draft — human review required" if selected_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI")
         st.markdown(current_result)
         st.download_button("⬇ Download analysis (.txt)",current_result,
             file_name=f"aurelia_risk_analysis_{ai_id:02d}.txt",mime="text/plain",key="download_risk")
     st.info("The AI cannot change your planning scores or schedule. Use the Audit Universe / What-if tabs to make and approve changes.")
 
 with tabs[6]:
-    st.subheader("📝 AI Audit Program · Demo or Live Qwen")
-    st.caption("Choose offline illustrative templates or Live Qwen. Use fictitious examples only. Live requests leave Streamlit Cloud.")
+    st.subheader("📝 AI Audit Program · Choose AI provider")
+    st.caption("Choose Demo, OpenRouter, or Google Gemini directly. Live requests leave Streamlit Cloud; use fictitious examples only.")
     models_program = get_models()
     program_model = st.selectbox("Drafting mode",models_program if models_program else ["Illustrative templates"],key="program_model")
     program_id=st.selectbox("Audit engagement",list(unit_names),format_func=lambda i:f"{i:02d} · {unit_names[i]}",key="program_id")
@@ -413,12 +413,12 @@ with tabs[6]:
             with st.spinner("Preparing illustrative audit work program..."):
                 output=generate(program_model,program_prompt(pr,program_context,
                     [{"code":c,"category":CATEGORIES[c][1]} for c in mapped]))
-            st.session_state.ai_results[f"program_{program_id}"]=output
+            st.session_state.ai_results[f"program_{program_id}_{program_model}"]=output
         except RuntimeError as err:
             st.error(str(err))
-    program_result=st.session_state.ai_results.get(f"program_{program_id}")
+    program_result=st.session_state.ai_results.get(f"program_{program_id}_{program_model}")
     if program_result:
-        st.markdown("#### Live AI work program — human review required" if program_model == CLOUD_MODE else "#### Illustrative template — NOT live AI")
+        st.markdown("#### Live AI work program — human review required" if program_model in (CLOUD_MODE, GEMINI_MODE) else "#### Illustrative template — NOT live AI")
         st.markdown(program_result)
         st.download_button("⬇ Download work program (.md)",program_result,
             file_name=f"aurelia_audit_program_{program_id:02d}.md",mime="text/markdown",key="download_program")
