@@ -15,7 +15,7 @@ from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MOD
 from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
-from fact_center import render_fact_center, add_checks_to_json, load_checks
+from fact_center import render_fact_center, add_checks_to_json, load_checks, load_custom_products
 from high_impact import (
     review_candidates, normalize_reviews, review_status,
     save_review, export_complete_scenario, import_reviews,
@@ -81,6 +81,8 @@ if "high_impact_reviews" not in st.session_state:
     st.session_state.high_impact_reviews = {}
 if "fact_checks" not in st.session_state:
     st.session_state.fact_checks = []
+if "custom_os_products" not in st.session_state:
+    st.session_state.custom_os_products = []
 if "capacity" not in st.session_state:
     st.session_state.capacity = dict(DEFAULT_CAPACITY)
 if "revision" not in st.session_state:
@@ -90,7 +92,7 @@ if "pending_capacity" in st.session_state:
         st.session_state[f"capacity_{_yr}"] = _slots
 
 with st.sidebar:
-    st.markdown("## 🛡️ AURELIA 2.4")
+    st.markdown("## 🛡️ AURELIA 2.5")
     st.caption("CYBER AUDIT COMMAND CENTER")
     st.markdown("<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajdarevic</span>", unsafe_allow_html=True)
     st.divider()
@@ -106,7 +108,7 @@ with st.sidebar:
     st.download_button("⬇ Export scenario (JSON)",
                        data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits, capacity, st.session_state.csf_mapping, st.session_state.auditor_notes),
-                           st.session_state.high_impact_reviews), st.session_state.fact_checks),
+                           st.session_state.high_impact_reviews), st.session_state.fact_checks, st.session_state.custom_os_products),
                        file_name="aurelia_scenario.json", mime="application/json", use_container_width=True)
     uploaded = st.file_uploader("Load saved scenario", type="json")
     if uploaded is not None and st.button("Import this scenario", use_container_width=True):
@@ -118,6 +120,7 @@ with st.sidebar:
             st.session_state.auditor_notes = incoming_notes
             st.session_state.high_impact_reviews = import_reviews(uploaded.getvalue())
             st.session_state.fact_checks = load_checks(uploaded.getvalue())
+            st.session_state.custom_os_products = load_custom_products(uploaded.getvalue())
             st.session_state.ai_results = {}
             st.session_state.assurance21 = assurance_defaults(st.session_state.audits)  # Legacy import has no v2.1 fields
             st.session_state.pending_capacity = incoming_cap
@@ -132,6 +135,7 @@ with st.sidebar:
         st.session_state.auditor_notes = normalize_notes({})
         st.session_state.high_impact_reviews = {}
         st.session_state.fact_checks = []
+        st.session_state.custom_os_products = []
         st.session_state.ai_results = {}
         st.session_state.assurance21 = assurance_defaults(st.session_state.audits)
         st.session_state.capacity = dict(DEFAULT_CAPACITY)
@@ -556,7 +560,7 @@ with tabs[8]:
                        file_name="project_aurelia_audit_plan_2027_2029.csv",mime="text/csv",use_container_width=True)
     st.download_button("⬇ Download full scenario (JSON)",data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits,capacity,st.session_state.csf_mapping,st.session_state.auditor_notes),
-                           st.session_state.high_impact_reviews), st.session_state.fact_checks),
+                           st.session_state.high_impact_reviews), st.session_state.fact_checks, st.session_state.custom_os_products),
                        file_name="project_aurelia_scenario.json",mime="application/json",use_container_width=True)
     st.markdown("""
     **Methodology for the exercise**
