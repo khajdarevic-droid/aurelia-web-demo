@@ -81,6 +81,7 @@ if "pending_capacity" in st.session_state:
 with st.sidebar:
     st.markdown("## 🛡️ AURELIA 2.1")
     st.caption("CYBER AUDIT COMMAND CENTER")
+    st.caption("Kemal Hajdarevic")
     st.divider()
     st.markdown("#### Planning capacity")
     capacity = {}
