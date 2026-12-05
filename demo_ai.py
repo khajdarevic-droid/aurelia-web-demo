@@ -6,7 +6,8 @@ import requests
 import streamlit as st
 
 DEMO_MODE = 'Illustrative template (NO live AI)'
-CLOUD_MODE = 'OpenRouter + Gemini backup (LIVE AI)'
+CLOUD_MODE = 'OpenRouter AI (LIVE)'
+GEMINI_MODE = 'Google Gemini AI (LIVE)'
 
 
 def _secret(name, fallback=''):
@@ -21,7 +22,12 @@ def cloud_enabled():
 
 
 def get_models():
-    return [DEMO_MODE, CLOUD_MODE] if cloud_enabled() else [DEMO_MODE]
+    choices = [DEMO_MODE]
+    if _secret('OPENROUTER_API_KEY'):
+        choices.append(CLOUD_MODE)
+    if _secret('GEMINI_API_KEY'):
+        choices.append(GEMINI_MODE)
+    return choices
 
 
 def risk_prompt(audit, notes, schedule):
@@ -118,7 +124,7 @@ This is a **demonstration template**, not a complete audit work program, not ver
 # All API calls are server-side and use only fictional exercise inputs.
 # Gemini fallback fires only after a genuine OpenRouter failure, not on every request.
 OPENROUTER_PER_SESSION = 4
-GEMINI_PER_SESSION = 20
+GEMINI_PER_SESSION = 8
 
 
 def _prepare_request(prompt):
@@ -172,16 +178,16 @@ def _prepare_request(prompt):
     return system, user_text
 
 
-def _gemini_fallback(system, user_text, reason, timeout):
+def _gemini_generate(system, user_text, timeout):
     key = _secret('GEMINI_API_KEY')
     if not key:
         raise RuntimeError(
-            reason + ' Gemini backup is not configured. Add GEMINI_API_KEY in Streamlit Secrets.'
+            'Gemini is not configured. Add GEMINI_API_KEY in Streamlit Secrets.'
         )
     n = int(st.session_state.get('gemini_calls', 0))
     if n >= GEMINI_PER_SESSION:
         raise RuntimeError(
-            reason + f' Gemini backup session limit ({GEMINI_PER_SESSION}) reached; use Demo mode.'
+            f'Gemini per-session limit ({GEMINI_PER_SESSION}) reached; use Demo mode.'
         )
     model = _secret('GEMINI_MODEL', 'gemini-2.5-flash')
     # The default model is a public Google model ID. Set GEMINI_MODEL to any
@@ -216,7 +222,7 @@ def _gemini_fallback(system, user_text, reason, timeout):
             # Keys should never appear in normal Google error messages; redact defensively.
             provider_message = provider_message.replace(key, '[REDACTED]')
             raise RuntimeError(
-                reason + f' Gemini backup HTTP {code} ({provider_status}): '
+                f'Gemini HTTP {code} ({provider_status}): '
                 + provider_message
                 + '. Verify the model in Google AI Studio and the Gemini API settings.'
             )
@@ -230,7 +236,7 @@ def _gemini_fallback(system, user_text, reason, timeout):
         finish = candidate.get('finishReason')
         if not text:
             raise RuntimeError(
-                reason + f' Gemini backup returned no visible text (finish: {finish or "unknown"}). '
+                f'Gemini returned no visible text (finish: {finish or "unknown"}). '
                 'Try Demo mode or select another free Gemini model.'
             )
         warning = ''
@@ -241,32 +247,33 @@ def _gemini_fallback(system, user_text, reason, timeout):
             warning = ('\n\n---\n⚠️ Gemini stopped with reason: '
                        + str(finish) + '. Review the draft.')
         return (
-            '**LIVE GEMINI BACKUP DRAFT — HUMAN REVIEW REQUIRED**\n\n'
-            '_OpenRouter was unavailable: ' + reason + '_\n\n' + text + warning
+            '**LIVE GEMINI DRAFT — HUMAN REVIEW REQUIRED**\n\n'
+            + text + warning
         )
     except requests.exceptions.RequestException as exc:
         raise RuntimeError(
-            reason + ' Gemini backup request failed (' + type(exc).__name__ + '). '
+            'Gemini request failed (' + type(exc).__name__ + '). '
             'Try Demo mode.'
         ) from None
     except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise RuntimeError(reason + ' Invalid Gemini API response; try Demo mode.') from None
+        raise RuntimeError('Invalid Gemini API response; try Demo mode.') from None
 
 
 def _generate_cloud(prompt, timeout):
+    """OpenRouter-only generation. No hidden fallback or extra API usage."""
     system, user_text = _prepare_request(prompt)
     key = _secret('OPENROUTER_API_KEY')
     if not key:
-        return _gemini_fallback(system, user_text, 'OpenRouter key not configured.', timeout)
+        raise RuntimeError('OpenRouter key not configured in Streamlit Secrets.')
 
     n = int(st.session_state.get('openrouter_calls', 0))
     if n >= OPENROUTER_PER_SESSION:
-        return _gemini_fallback(
-            system, user_text, 'OpenRouter per-session limit of 4 requests reached.', timeout
+        raise RuntimeError(
+            f'OpenRouter per-session limit ({OPENROUTER_PER_SESSION}) reached. '
+            'Select Gemini AI or Demo mode.'
         )
 
     model_id = _secret('QWEN_MODEL', 'openrouter/free')
-    # Every attempted live OpenRouter request consumes one local session slot.
     st.session_state['openrouter_calls'] = n + 1
     try:
         response = requests.post(
@@ -289,16 +296,11 @@ def _generate_cloud(prompt, timeout):
             },
             timeout=min(int(timeout), 90),
         )
-        if response.status_code in (402, 429, 502, 503):
-            return _gemini_fallback(
-                system, user_text,
-                f'OpenRouter HTTP {response.status_code} (quota/credits/provider unavailable).',
-                timeout,
-            )
         if not response.ok:
             raise RuntimeError(
-                f'OpenRouter HTTP {response.status_code}; check key/model. '
-                'Gemini backup is reserved for quotas and provider outages.'
+                f'OpenRouter HTTP {response.status_code}. '
+                'Select Gemini AI if the provider quota is exhausted, '
+                'or verify the API key and selected model.'
             )
         payload = response.json()
         choice = payload['choices'][0]
@@ -306,33 +308,37 @@ def _generate_cloud(prompt, timeout):
         text = message.get('content')
         finish = choice.get('finish_reason')
         if not isinstance(text, str) or not text.strip():
-            return _gemini_fallback(
-                system, user_text,
-                'OpenRouter returned empty visible text' +
-                (' (token limit).' if finish == 'length' else '.'),
-                timeout,
-            )
-        if finish == 'length':
-            return _gemini_fallback(
-                system, user_text, 'OpenRouter output token limit reached.', timeout
-            ) if _secret('GEMINI_API_KEY') else (
-                '**LIVE OPENROUTER DRAFT — HUMAN REVIEW REQUIRED**\n\n'
-                + text + '\n\n⚠️ **INCOMPLETE DRAFT: output limit reached.**'
+            raise RuntimeError(
+                'OpenRouter returned no visible text'
+                + (' (output limit reached).' if finish == 'length' else '.')
+                + ' Choose Gemini AI directly or try a different OpenRouter model.'
             )
         warning = ''
-        if finish not in (None, 'stop'):
+        if finish == 'length':
+            warning = ('\n\n---\n⚠️ **INCOMPLETE AI DRAFT**: '
+                       'OpenRouter output token limit reached.')
+        elif finish not in (None, 'stop'):
             warning = f'\n\n⚠️ OpenRouter finish reason: {finish}; check completeness.'
-        return '**LIVE OPENROUTER DRAFT — HUMAN REVIEW REQUIRED**\n\n' + text + warning
+        provider_model = str(payload.get('model') or model_id).replace('`', '')[:120]
+        return ('**LIVE OPENROUTER DRAFT — HUMAN REVIEW REQUIRED**\n\n'
+                + f'_Model: `{provider_model}`_\n\n' + text + warning)
     except requests.exceptions.RequestException as exc:
         raise RuntimeError(
             'Could not reach OpenRouter (' + type(exc).__name__ + '). '
-            'If OpenRouter is temporarily unavailable, use Demo mode.'
+            'You can select Gemini AI directly.'
         ) from None
     except (KeyError, IndexError, TypeError, ValueError):
-        raise RuntimeError('Unexpected OpenRouter response. Try Demo mode.') from None
+        raise RuntimeError('Unexpected OpenRouter response. Try Gemini AI or Demo mode.') from None
 
+
+def _generate_gemini(prompt, timeout):
+    """Gemini-only generation; never calls OpenRouter."""
+    system, user_text = _prepare_request(prompt)
+    return _gemini_generate(system, user_text, timeout)
 
 def generate(model, prompt, timeout=180):
     if model == CLOUD_MODE:
         return _generate_cloud(prompt, timeout)
+    if model == GEMINI_MODE:
+        return _generate_gemini(prompt, timeout)
     return _generate_template(model, prompt, timeout)
