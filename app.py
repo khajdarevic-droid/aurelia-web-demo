@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 import html
+import json
 
 import pandas as pd
 import plotly.express as px
@@ -14,6 +15,11 @@ from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MOD
 from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
+from high_impact import (
+    review_candidates, normalize_reviews, review_status,
+    save_review, export_complete_scenario, import_reviews,
+    DECISIONS,
+)
 from core import (
     AUDITS, DEFAULT_CAPACITY, FUNCTIONS, YEARS, csv_bytes, defaults,
     import_scenario, normalize_audits, plan, risk_band, risk_score, scenario_json,
@@ -70,6 +76,8 @@ if "ai_results" not in st.session_state:
     st.session_state.ai_results = {}
 if "assurance21" not in st.session_state:
     st.session_state.assurance21 = assurance_defaults()
+if "high_impact_reviews" not in st.session_state:
+    st.session_state.high_impact_reviews = {}
 if "capacity" not in st.session_state:
     st.session_state.capacity = dict(DEFAULT_CAPACITY)
 if "revision" not in st.session_state:
@@ -81,13 +89,7 @@ if "pending_capacity" in st.session_state:
 with st.sidebar:
     st.markdown("## 🛡️ AURELIA 2.1")
     st.caption("CYBER AUDIT COMMAND CENTER")
-    st.markdown(
-     '<div style="color:#69E9E1; font-size:14px; '
-     'font-weight:600; margin-top:8px;">'
-     'Developed by Kemal Hajdarevic'
-     '</div>',
-      unsafe_allow_html=True
-    )
+    st.markdown("<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajdarevic</span>", unsafe_allow_html=True)
     st.divider()
     st.markdown("#### Planning capacity")
     capacity = {}
@@ -99,7 +101,9 @@ with st.sidebar:
     st.divider()
     st.markdown("#### Scenario management")
     st.download_button("⬇ Export scenario (JSON)",
-                       data=export_v2(st.session_state.audits, capacity, st.session_state.csf_mapping, st.session_state.auditor_notes),
+                       data=export_complete_scenario(
+                           export_v2(st.session_state.audits, capacity, st.session_state.csf_mapping, st.session_state.auditor_notes),
+                           st.session_state.high_impact_reviews),
                        file_name="aurelia_scenario.json", mime="application/json", use_container_width=True)
     uploaded = st.file_uploader("Load saved scenario", type="json")
     if uploaded is not None and st.button("Import this scenario", use_container_width=True):
@@ -109,6 +113,7 @@ with st.sidebar:
             st.session_state.capacity = incoming_cap
             st.session_state.csf_mapping = incoming_mapping
             st.session_state.auditor_notes = incoming_notes
+            st.session_state.high_impact_reviews = import_reviews(uploaded.getvalue())
             st.session_state.ai_results = {}
             st.session_state.assurance21 = assurance_defaults()  # Legacy import has no v2.1 fields
             st.session_state.pending_capacity = incoming_cap
@@ -121,6 +126,7 @@ with st.sidebar:
         st.session_state.audits = defaults()
         st.session_state.csf_mapping = mapping_defaults()
         st.session_state.auditor_notes = normalize_notes({})
+        st.session_state.high_impact_reviews = {}
         st.session_state.ai_results = {}
         st.session_state.assurance21 = assurance_defaults()
         st.session_state.capacity = dict(DEFAULT_CAPACITY)
@@ -147,7 +153,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-st.warning("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. If Cloud Qwen is selected, synthetic exercise data will be sent to OpenRouter. All AI output requires human review.")
+st.warning("PUBLIC EXERCISE ONLY: All default risk scores, NIST mappings and audit dates are fictitious. Do not upload or enter confidential audit material. If live OpenRouter or Gemini is selected, synthetic exercise data will be sent to that external provider. All AI output requires human review.")
 
 for issue in warnings:
     st.warning(issue)
@@ -159,7 +165,7 @@ k3.metric("Unplanned units", len(df)-len(planned_df))
 k4.metric("Critical-risk units", int((df["band"] == "Critical").sum()))
 k5.metric("CSF functions covered", f"{df['function'].nunique()} / 6")
 
-tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1"])
+tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review"])
 
 with tabs[0]:
     left, right = st.columns([1.13, 1])
@@ -250,6 +256,16 @@ with tabs[0]:
     st.dataframe(top[["audit_unit","function","impact","likelihood","score","band","year"]].rename(columns={
         "audit_unit":"Audit unit","function":"CSF function","impact":"Impact","likelihood":"Likelihood",
         "score":"Risk","band":"Band","year":"Plan year"}),hide_index=True,use_container_width=True)
+    high_impact = review_candidates(planned)
+    if high_impact:
+        unresolved = sum(review_status(r, st.session_state.high_impact_reviews) != "Decision documented" for r in high_impact)
+        st.warning(
+            f"⚠ High-consequence review: {len(high_impact)} audit area(s) need explicit consideration "
+            f"({unresolved} without a current documented decision). "
+            "Open the 'High-Impact Review' tab. Their mathematical risk bands and plan years are unchanged."
+        )
+    else:
+        st.caption("No audit area currently triggers the additional high-consequence review rule.")
 
 with tabs[1]:
     st.subheader("Audit universe · edit assumptions")
@@ -489,13 +505,16 @@ with tabs[8]:
     st.subheader("Export plan and document planning assumptions")
     st.download_button("⬇ Download audit plan (CSV)",data=csv_bytes(planned),
                        file_name="project_aurelia_audit_plan_2027_2029.csv",mime="text/csv",use_container_width=True)
-    st.download_button("⬇ Download full scenario (JSON)",data=export_v2(st.session_state.audits,capacity,st.session_state.csf_mapping,st.session_state.auditor_notes),
+    st.download_button("⬇ Download full scenario (JSON)",data=export_complete_scenario(
+                           export_v2(st.session_state.audits,capacity,st.session_state.csf_mapping,st.session_state.auditor_notes),
+                           st.session_state.high_impact_reviews),
                        file_name="project_aurelia_scenario.json",mime="application/json",use_container_width=True)
     st.markdown("""
     **Methodology for the exercise**
 
     - Inherent risk: **Impact × Likelihood**, using integers 1–5.
     - Risk bands: **Low 1–7**, **Moderate 8–14**, **High 15–19**, **Critical 20–25**.
+    - High-consequence review is an additional governance flag (Impact 5 with Likelihood 1–2, or Impact 4 with Likelihood 1). It does **not** change scores, bands or scheduling automatically.
     - Fixed-year requirements are allocated before other audit units.
     - Remaining units are ranked by risk score, then impact, then ID; they are scheduled into the earliest year with available capacity.
     - Audit coverage is measured against the **15 example units**, not all possible cybersecurity risks or NIST CSF subcategories.
@@ -505,7 +524,89 @@ with tabs[8]:
     """)
     st.caption("Source framework: NIST CSF 2.0 — https://www.nist.gov/cyberframework")
 
+with tabs[10]:
+    st.subheader("⚠️ High-Impact Risks Requiring Review")
+    st.caption(
+        "Additional professional-judgment workflow — NOT an automatic Critical rating. "
+        "Illustrative rule: Impact 5 and Likelihood 1–2, or Impact 4 and Likelihood 1. "
+        "The original impact × likelihood score, band and calculated audit schedule remain unchanged."
+    )
+    candidates = review_candidates(planned)
+    review_rows = []
+    for r in candidates:
+        review_rows.append({
+            "ID": r["id"], "Audit area": r["audit_unit"],
+            "Impact": r["impact"], "Likelihood": r["likelihood"],
+            "Score": r["score"], "Risk band": r["band"],
+            "Plan year": r["year"] or "Unplanned",
+            "Review status": review_status(r, st.session_state.high_impact_reviews),
+        })
+    if not review_rows:
+        st.success("No areas meet the illustrative high-consequence review rule in this scenario.")
+    else:
+        st.dataframe(pd.DataFrame(review_rows), hide_index=True, use_container_width=True)
+        area = st.selectbox(
+            "Select flagged audit area",
+            options=[r["id"] for r in candidates],
+            format_func=lambda i: next(f"{r['id']:02d} · {r['audit_unit']}" for r in candidates if r["id"] == i),
+            key="high_impact_unit",
+        )
+        chosen = next(r for r in candidates if r["id"] == area)
+        previous = st.session_state.high_impact_reviews.get(str(area), {})
+        if previous and review_status(chosen, st.session_state.high_impact_reviews) == "Re-review required":
+            st.warning("The impact or likelihood changed since the previous decision. Reassess and save a new decision.")
+        st.markdown(
+            f"**Original rating:** {chosen['impact']} × {chosen['likelihood']} = "
+            f"{chosen['score']}/25 ({chosen['band']}) · **Calculated year:** "
+            f"{chosen['year'] or 'Unplanned'}"
+        )
+        st.info(
+            "Before documenting a decision, assess why likelihood is low, the criticality "
+            "of the affected function, single points of failure, recovery arrangements, "
+            "previous audits and open recommendations."
+        )
+        with st.form(key=f"high_impact_review_form_{area}"):
+            options = list(DECISIONS)
+            default_choice = previous.get("decision", options[0])
+            decision = st.selectbox("Proposed audit treatment", options,
+                                    index=options.index(default_choice) if default_choice in options else 0)
+            rationale = st.text_area(
+                "Document the professional rationale (required; fictional training data only)",
+                value=previous.get("rationale", ""), height=145,
+                max_chars=2000,
+                help="Record why the high-consequence area warrants this treatment; do not enter real institutional data.",
+            )
+            reviewer = st.text_input(
+                "Reviewer / role (optional, fictional)",
+                value=previous.get("reviewer", ""), max_chars=100,
+            )
+            submitted = st.form_submit_button("✅ Save documented decision", type="primary")
+        if submitted:
+            try:
+                saved = save_review(chosen, decision, rationale, reviewer)
+                st.session_state.high_impact_reviews[str(area)] = saved
+                st.success("Decision documented for this audit area. It does not alter the audit plan.")
+            except ValueError as exc:
+                st.error(str(exc))
+        st.caption(
+            "To include an area in a different audit year, make a separately authorized change "
+            "under Audit Universe → Required year and Apply changes. The review decision alone "
+            "never edits the planning algorithm."
+        )
+    st.download_button(
+        "⬇ Download review decisions (JSON)",
+        data=json.dumps({"project": "Aurelia", "high_impact_reviews": normalize_reviews(
+            st.session_state.high_impact_reviews)}, ensure_ascii=False, indent=2),
+        file_name="aurelia_high_impact_reviews.json", mime="application/json",
+        use_container_width=True,
+    )
+    st.caption(
+        "Review decisions are session-local. Export the full scenario JSON to retain them; "
+        "they can be restored through Load saved scenario. A risk classification rule "
+        "must be approved separately before institutional use."
+    )
+
 st.divider()
 render_v21(tabs[9], planned, capacity)
 
-st.caption("PROJECT AURELIA WEB DEMO • Fictional exercise • 2027–2029 • Live Qwen may send sample scenario data to OpenRouter • No institutional data • Human validation required")
+st.caption("PROJECT AURELIA WEB DEMO • Fictional exercise • 2027–2029 • Live AI may send sample scenario data to OpenRouter or Google Gemini • No institutional data • Human validation required")
