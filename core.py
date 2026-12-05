@@ -25,6 +25,7 @@ AUDITS = [
     (13, "IT asset inventory and configuration management", "Identify", 4, 3, "Asset ownership, baselines, discovery and reconciliation"),
     (14, "Endpoint protection and malware defenses", "Protect", 5, 2, "Endpoint security controls, EDR, anti-malware coverage"),
     (15, "Security awareness and phishing resilience", "Protect", 3, 3, "Training, simulations, security culture"),
+    (16, "Post-Quantum Cryptography Readiness & Migration Audit", "Govern", 5, 2, "Cryptographic inventory, quantum-vulnerable algorithms, PKI, key management, crypto-agility, vendor readiness, long-term data confidentiality, and PQC migration strategy"),
 ]
 
 def defaults():
