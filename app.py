@@ -81,11 +81,10 @@ if "pending_capacity" in st.session_state:
 with st.sidebar:
     st.markdown("## 🛡️ AURELIA 2.1")
     st.caption("CYBER AUDIT COMMAND CENTER")
-    st.caption("Kemal Hajdarevic")
     st.markdown(
      '<div style="color:#69E9E1; font-size:14px; '
      'font-weight:600; margin-top:8px;">'
-     'Deeloped by Kemal Hajdarevic'
+     'Developed by Kemal Hajdarevic'
      '</div>',
       unsafe_allow_html=True
     )
