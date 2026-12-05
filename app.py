@@ -21,7 +21,7 @@ from high_impact import (
     DECISIONS,
 )
 from core import (
-    AUDITS, DEFAULT_CAPACITY, FUNCTIONS, YEARS, csv_bytes, defaults,
+    AUDITS, DEFAULT_CAPACITY, FUNCTIONS, YEARS, MAX_AUDIT_UNITS, next_audit_id, csv_bytes, defaults,
     import_scenario, normalize_audits, plan, risk_band, risk_score, scenario_json,
 )
 
@@ -75,7 +75,7 @@ if "auditor_notes" not in st.session_state:
 if "ai_results" not in st.session_state:
     st.session_state.ai_results = {}
 if "assurance21" not in st.session_state:
-    st.session_state.assurance21 = assurance_defaults()
+    st.session_state.assurance21 = assurance_defaults(st.session_state.audits)
 if "high_impact_reviews" not in st.session_state:
     st.session_state.high_impact_reviews = {}
 if "capacity" not in st.session_state:
@@ -115,7 +115,7 @@ with st.sidebar:
             st.session_state.auditor_notes = incoming_notes
             st.session_state.high_impact_reviews = import_reviews(uploaded.getvalue())
             st.session_state.ai_results = {}
-            st.session_state.assurance21 = assurance_defaults()  # Legacy import has no v2.1 fields
+            st.session_state.assurance21 = assurance_defaults(st.session_state.audits)  # Legacy import has no v2.1 fields
             st.session_state.pending_capacity = incoming_cap
             st.session_state.revision += 1
             st.success("Scenario imported.")
@@ -128,7 +128,7 @@ with st.sidebar:
         st.session_state.auditor_notes = normalize_notes({})
         st.session_state.high_impact_reviews = {}
         st.session_state.ai_results = {}
-        st.session_state.assurance21 = assurance_defaults()
+        st.session_state.assurance21 = assurance_defaults(st.session_state.audits)
         st.session_state.capacity = dict(DEFAULT_CAPACITY)
         st.session_state.pending_capacity = dict(DEFAULT_CAPACITY)
         st.session_state.revision += 1
@@ -143,12 +143,12 @@ planned_df = df.loc[df["year"].notna()].copy()
 if not planned_df.empty:
     planned_df["year"] = planned_df["year"].astype(int)
 
-st.markdown("""
+st.markdown(f"""
 <div class="hero">
   <div class="eyebrow">FICTIONAL CENTRAL BANK • PUBLIC PLANNING EXERCISE</div>
   <div class="hero-title">PROJECT AURELIA <span style="font-size:15px; color:#C8FFFF">WEB DEMO</span></div>
   <div class="hero-sub">Interactive, risk-based cybersecurity internal audit planning &nbsp;•&nbsp; 2027–2029</div>
-  <span class="pill">15 audit units</span><span class="pill">NIST CSF 2.0</span>
+  <span class="pill">{len(df)} audit units</span><span class="pill">NIST CSF 2.0</span>
   <span class="pill">5 × 5 risk model</span><span class="pill">Scenario simulator</span><span class="pill">Illustrative advisor</span><span class="pill">CSF gap analyzer</span><span class="pill">Assurance history</span>
 </div>
 """, unsafe_allow_html=True)
@@ -292,6 +292,50 @@ with tabs[1]:
             st.error(str(ex))
     st.caption("'Required year' reserves a specific year; 'Auto' lets the risk-based planner allocate the audit.")
 
+    st.divider()
+    st.markdown("### ➕ Add new audit area")
+    st.caption("Add a fictional audit engagement to the current session. It will be included in risk scoring, "
+               "the 2027–2029 plan, CSF mapping, AI tools, and JSON/CSV exports.")
+    if len(st.session_state.audits) >= MAX_AUDIT_UNITS:
+        st.warning(f"Maximum of {MAX_AUDIT_UNITS} audit areas reached.")
+    else:
+        with st.form("add_audit_area", clear_on_submit=True):
+            new_name = st.text_input("Audit area name *", max_chars=160, placeholder="e.g. API security and application interfaces")
+            new_scope = st.text_area("Scope / audit requirements", max_chars=2000,
+                                     placeholder="Define systems, risks and audit boundaries using fictional data only.")
+            left_a, right_a = st.columns(2)
+            with left_a:
+                new_function = st.selectbox("Primary NIST CSF function", FUNCTIONS)
+                new_impact = st.selectbox("Impact (1–5)", [1, 2, 3, 4, 5], index=2)
+            with right_a:
+                new_fixed = st.selectbox("Required audit year", ["Auto", "2027", "2028", "2029"])
+                new_likelihood = st.selectbox("Likelihood (1–5)", [1, 2, 3, 4, 5], index=2)
+            submitted_new = st.form_submit_button("➕ Add audit area", type="primary")
+        if submitted_new:
+            if not new_name.strip():
+                st.error("Enter an audit area name.")
+            elif any(new_name.strip().casefold() == a["audit_unit"].casefold() for a in st.session_state.audits):
+                st.error("An audit area with that name already exists.")
+            else:
+                new_id = next_audit_id(st.session_state.audits)
+                new_record = dict(id=new_id, audit_unit=new_name.strip(), function=new_function,
+                                  impact=int(new_impact), likelihood=int(new_likelihood),
+                                  fixed_year=new_fixed, scope=new_scope.strip())
+                try:
+                    updated_audits = normalize_audits(st.session_state.audits + [new_record])
+                    st.session_state.audits = updated_audits
+                    st.session_state.csf_mapping[str(new_id)] = []
+                    st.session_state.auditor_notes[str(new_id)] = ""
+                    st.session_state.assurance21[str(new_id)] = assurance_defaults(updated_audits)[str(new_id)]
+                    st.session_state.ai_results = {}
+                    st.session_state.revision += 1
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+    st.info("New audit areas may remain **Unplanned** when available audit slots are full. "
+            "Adjust Planning capacity in the sidebar if a new engagement should be scheduled. "
+            "Use Export scenario (JSON) to save your additions.")
+
 with tabs[2]:
     st.subheader("What-if simulator · change the risk, watch the plan move")
     selected_id = st.selectbox("Select audit unit",options=[r["id"] for r in st.session_state.audits],
@@ -356,7 +400,7 @@ with tabs[3]:
     if len(planned_df)<len(df):
         st.error("Not all audit units fit. Increase capacity or reconsider fixed-year requirements.")
     else:
-        st.success("All 15 audit units are scheduled across 2027–2029.")
+        st.success(f"All {len(df)} audit units are scheduled across 2027–2029.")
     st.caption("This is *planned* coverage, not performed audit coverage. Mandatory annual audits, engagement duration and resource availability require separate validation.")
 
 with tabs[4]:
@@ -517,7 +561,7 @@ with tabs[8]:
     - High-consequence review is an additional governance flag (Impact 5 with Likelihood 1–2, or Impact 4 with Likelihood 1). It does **not** change scores, bands or scheduling automatically.
     - Fixed-year requirements are allocated before other audit units.
     - Remaining units are ranked by risk score, then impact, then ID; they are scheduled into the earliest year with available capacity.
-    - Audit coverage is measured against the **15 example units**, not all possible cybersecurity risks or NIST CSF subcategories.
+    - Audit coverage is measured against the **current audit universe**, not all possible cybersecurity risks or NIST CSF subcategories.
     - CSF classification is **illustrative primary mapping**, not a normative NIST requirement.
 
     **Governance caution:** Risk scores, audit slots, and years are demo assumptions. For a real audit plan, validate business criticality, current controls, audit findings, mandatory review cycles, staff-days, specialist skills and approvals. An ISO 27001 certificate does not replace testing the effectiveness of cybersecurity controls.
