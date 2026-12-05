@@ -278,7 +278,7 @@ def render_pqc_center(linked: int, save_check, checks) -> None:
         st.markdown("- **FIPS 203, 204, 205:** finalized in August 2024.")
         st.markdown("- **NIST IR 8547:** final transition guidance published October 27, 2026.")
         st.markdown("- A **2035 transition target** is discussed in the NIST context; do not treat it "
-                    "as a legal deadline for every organization or for a central bank in Bosnia and Herzegovina.")
+                    "as a legal deadline for every organization.")
         st.markdown("Official source: https://csrc.nist.gov/pubs/ir/8547/final")
         st.markdown("Official inventory guidance: https://www.nccoe.nist.gov/applied-cryptography/migration-to-pqc")
         st.info("Audit question: Does the organization have a risk-based, approved roadmap "
