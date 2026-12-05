@@ -15,6 +15,7 @@ from demo_ai import get_models, generate, risk_prompt, program_prompt, CLOUD_MOD
 from scenario_v2 import export_v2, load as load_v2, normalize_notes
 from extensions21 import defaults as assurance_defaults
 from addon_ui21 import render_v21
+from fact_center import render_fact_center, add_checks_to_json, load_checks
 from high_impact import (
     review_candidates, normalize_reviews, review_status,
     save_review, export_complete_scenario, import_reviews,
@@ -78,6 +79,8 @@ if "assurance21" not in st.session_state:
     st.session_state.assurance21 = assurance_defaults(st.session_state.audits)
 if "high_impact_reviews" not in st.session_state:
     st.session_state.high_impact_reviews = {}
+if "fact_checks" not in st.session_state:
+    st.session_state.fact_checks = []
 if "capacity" not in st.session_state:
     st.session_state.capacity = dict(DEFAULT_CAPACITY)
 if "revision" not in st.session_state:
@@ -87,7 +90,7 @@ if "pending_capacity" in st.session_state:
         st.session_state[f"capacity_{_yr}"] = _slots
 
 with st.sidebar:
-    st.markdown("## 🛡️ AURELIA 2.1")
+    st.markdown("## 🛡️ AURELIA 2.4")
     st.caption("CYBER AUDIT COMMAND CENTER")
     st.markdown("<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajdarevic</span>", unsafe_allow_html=True)
     st.divider()
@@ -101,9 +104,9 @@ with st.sidebar:
     st.divider()
     st.markdown("#### Scenario management")
     st.download_button("⬇ Export scenario (JSON)",
-                       data=export_complete_scenario(
+                       data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits, capacity, st.session_state.csf_mapping, st.session_state.auditor_notes),
-                           st.session_state.high_impact_reviews),
+                           st.session_state.high_impact_reviews), st.session_state.fact_checks),
                        file_name="aurelia_scenario.json", mime="application/json", use_container_width=True)
     uploaded = st.file_uploader("Load saved scenario", type="json")
     if uploaded is not None and st.button("Import this scenario", use_container_width=True):
@@ -114,6 +117,7 @@ with st.sidebar:
             st.session_state.csf_mapping = incoming_mapping
             st.session_state.auditor_notes = incoming_notes
             st.session_state.high_impact_reviews = import_reviews(uploaded.getvalue())
+            st.session_state.fact_checks = load_checks(uploaded.getvalue())
             st.session_state.ai_results = {}
             st.session_state.assurance21 = assurance_defaults(st.session_state.audits)  # Legacy import has no v2.1 fields
             st.session_state.pending_capacity = incoming_cap
@@ -127,6 +131,7 @@ with st.sidebar:
         st.session_state.csf_mapping = mapping_defaults()
         st.session_state.auditor_notes = normalize_notes({})
         st.session_state.high_impact_reviews = {}
+        st.session_state.fact_checks = []
         st.session_state.ai_results = {}
         st.session_state.assurance21 = assurance_defaults(st.session_state.audits)
         st.session_state.capacity = dict(DEFAULT_CAPACITY)
@@ -165,7 +170,7 @@ k3.metric("Unplanned units", len(df)-len(planned_df))
 k4.metric("Critical-risk units", int((df["band"] == "Critical").sum()))
 k5.metric("CSF functions covered", f"{df['function'].nunique()} / 6")
 
-tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review"])
+tabs = st.tabs(["📊 Command dashboard", "🧩 Audit universe", "🔥 What-if simulator", "🗓️ Smart audit planner", "🛡️ CSF overview", "🧠 AI Risk Advisor", "📝 AI Audit Program", "🧭 CSF Gap Analyzer", "📤 Export & methodology", "🧩 Enhanced CSF & assurance 2.1", "⚠️ High-Impact Review", "🔎 Evidence & Fact-Check"])
 
 with tabs[0]:
     left, right = st.columns([1.13, 1])
@@ -549,9 +554,9 @@ with tabs[8]:
     st.subheader("Export plan and document planning assumptions")
     st.download_button("⬇ Download audit plan (CSV)",data=csv_bytes(planned),
                        file_name="project_aurelia_audit_plan_2027_2029.csv",mime="text/csv",use_container_width=True)
-    st.download_button("⬇ Download full scenario (JSON)",data=export_complete_scenario(
+    st.download_button("⬇ Download full scenario (JSON)",data=add_checks_to_json(export_complete_scenario(
                            export_v2(st.session_state.audits,capacity,st.session_state.csf_mapping,st.session_state.auditor_notes),
-                           st.session_state.high_impact_reviews),
+                           st.session_state.high_impact_reviews), st.session_state.fact_checks),
                        file_name="project_aurelia_scenario.json",mime="application/json",use_container_width=True)
     st.markdown("""
     **Methodology for the exercise**
@@ -649,6 +654,9 @@ with tabs[10]:
         "they can be restored through Load saved scenario. A risk classification rule "
         "must be approved separately before institutional use."
     )
+
+with tabs[11]:
+    render_fact_center(st.session_state.audits)
 
 st.divider()
 render_v21(tabs[9], planned, capacity)
