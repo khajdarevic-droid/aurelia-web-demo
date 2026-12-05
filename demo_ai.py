@@ -124,7 +124,7 @@ This is a **demonstration template**, not a complete audit work program, not ver
 # All API calls are server-side and use only fictional exercise inputs.
 # Gemini fallback fires only after a genuine OpenRouter failure, not on every request.
 OPENROUTER_PER_SESSION = 4
-GEMINI_PER_SESSION = 8
+GEMINI_PER_SESSION = 100
 
 
 def _prepare_request(prompt):
