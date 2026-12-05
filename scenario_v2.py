@@ -8,7 +8,7 @@ def normalize_notes(value):
     if not isinstance(value,dict):
         raise ValueError('Notes must be a JSON object.')
     result={}
-    for i in range(1,16):
+    for i in sorted(set(range(1, 16)) | {int(k) for k in value if str(k).isdigit() and 1 <= int(k) <= 100000}):
         note=value.get(str(i),'')
         if not isinstance(note,str) or len(note)>5000:
             raise ValueError(f'Notes for unit {i} must be text of at most 5,000 characters.')
@@ -29,9 +29,10 @@ def load(raw):
         raise ValueError('Scenario must be an object.')
     if parsed.get('schema_version')==1:
         audits,capacity=import_scenario(raw)
-        return audits,capacity,mapping_defaults(),normalize_notes({})
+        return audits,capacity,mapping_defaults(audits),normalize_notes({str(a['id']): '' for a in audits})
     if parsed.get('schema_version')!=2:
         raise ValueError('Unsupported scenario schema. Expected v1 or v2.')
-    return (normalize_audits(parsed['audits']), normalize_capacity(parsed['capacity']),
-            normalize_mapping(parsed.get('csf_mapping',mapping_defaults())),
-            normalize_notes(parsed.get('auditor_notes',{})))
+    audits = normalize_audits(parsed['audits'])
+    mapping = normalize_mapping({**mapping_defaults(audits), **parsed.get('csf_mapping', {})})
+    notes = normalize_notes({**{str(a['id']): '' for a in audits}, **parsed.get('auditor_notes', {})})
+    return audits, normalize_capacity(parsed['capacity']), mapping, notes
