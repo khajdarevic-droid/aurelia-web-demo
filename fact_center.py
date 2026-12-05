@@ -64,6 +64,41 @@ VENDOR_REFERENCES = {
 SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
 CATALOG_URL = "https://endoflife.date/api/v1/products/"
 
+# Windows 11 build-family to feature-update mapping. This is a curated lookup,
+# NOT an online confirmation of a given machine's patch level or support terms.
+# Unsupported or unrecognized builds are never guessed from adjacent values.
+WINDOWS_11_BUILD_RELEASES = {
+    22000: "21h2",
+    22621: "22h2",
+    22631: "23h2",
+    26100: "24h2",
+    26200: "25h2",
+    26300: "26h2",
+}
+MICROSOFT_RELEASE_HEALTH = "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information"
+
+
+def identify_windows_11_release(build_text: str, edition: str):
+    """Identify known Windows 11 GA build families; never infer lifecycle dates.
+
+    Accept 26300, 26300.9974, 10.0.26300 and 10.0.26300.9974.
+    Return None for unknown or malformed builds and non-Home/Pro/Enterprise/Education editions.
+    """
+    raw = str(build_text).strip()
+    if not re.fullmatch(r"(?:10\.0\.)?\d{5}(?:\.\d{1,6})?", raw):
+        return None
+    pieces = raw.split(".")
+    build_number = int(pieces[2] if raw.startswith("10.0.") else pieces[0])
+    release = WINDOWS_11_BUILD_RELEASES.get(build_number)
+    channel = {
+        "Home": "w", "Pro": "w", "Enterprise": "e", "Education": "e",
+    }.get(edition)
+    if not release or not channel:
+        return None
+    return {"build": build_number, "release": release.upper(),
+            "catalog_release": f"11-{release}-{channel}", "edition": edition}
+
+
 CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$", re.I)
 SOURCE_EOF = "https://endoflife.date/api/v1/products/{}/"
 SOURCE_KEV = "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"
@@ -319,6 +354,31 @@ def render_fact_center(audits):
                 else:
                     st.info("No verified generic command for this product. Consult its vendor guide; do not assume another platform's commands apply.")
                 st.warning("Version identification ≠ vendor support verification. Match exact product edition, build, patches, hardware and support contract to official lifecycle notices. Never paste real internal command output or hostnames into this public demo.")
+        windows_match = None
+        # The optional identifier only uses user-provided public build numbers.
+        # It never reads the visitor's OS or executes local commands.
+        if product == "Windows" and mode == "Curated products":
+            with st.expander("🪟 Identify Windows 11 release from OS Build", expanded=True):
+                st.caption("Enter only a Windows version/build, not a hostname, username or system inventory. "
+                           "Use `winver` on the device to confirm the displayed Windows edition and release.")
+                win_build = st.text_input("Windows OS Build", value="", max_chars=32,
+                                          placeholder="e.g. 26300.9974", key="fact_windows_build")
+                win_edition = st.selectbox("Windows edition", ["Pro", "Home", "Enterprise", "Education"],
+                                            key="fact_windows_edition")
+                if win_build.strip():
+                    windows_match = identify_windows_11_release(win_build, win_edition)
+                    if windows_match:
+                        st.info(f"Identified: **Windows 11 {windows_match['release']} – {win_edition}** "
+                                f"(build family {windows_match['build']}). "
+                                f"Catalogue release: **`{windows_match['catalog_release']}`**.")
+                        st.caption("This mapping is a curated identification aid, NOT a live vendor check. "
+                                   "Fetch public release cycles below to obtain a dated support assessment, "
+                                   "then verify the exact edition/build and lifecycle conditions with Microsoft.")
+                    else:
+                        st.warning("Build/edition not recognized in the curated Windows 11 mapping. "
+                                   "Check the output of `winver` and use the Microsoft release documentation. "
+                                   "No support status has been inferred.")
+                st.markdown("Microsoft release documentation: " + MICROSOFT_RELEASE_HEALTH)
         if valid_auto and slug and st.button("Fetch public release cycles", key="fact_fetch_os", type="primary"):
             try:
                 with st.spinner("Checking indexed public lifecycle data..."):
@@ -346,7 +406,18 @@ def render_fact_center(audits):
             st.dataframe(pd.DataFrame(last["rows"]), hide_index=True, use_container_width=True)
             options = [r["Release"] for r in last["rows"] if r.get("Release")]
             if options:
-                selected = st.selectbox("Release to record", options, key="fact_release")
+                match_release = windows_match["catalog_release"] if windows_match else None
+                matching_option = next((name for name in options
+                                        if str(name).lower() == str(match_release).lower()), None)
+                if match_release and not matching_option:
+                    st.warning(f"Identified release `{match_release}` is not present in the fetched "
+                               "catalogue response. Verify it with Microsoft; no lifecycle status is assumed.")
+                selected = st.selectbox("Release to record", options,
+                                        index=options.index(matching_option) if matching_option else 0,
+                                        key=f"fact_release_{matching_option}" if matching_option else "fact_release")
+                if matching_option:
+                    st.caption("The identified Windows release is preselected for recording. "
+                               "Support dates come from the fetched public lifecycle catalogue.")
                 chosen = next((r for r in last["rows"] if r["Release"] == selected), None)
                 if chosen:
                     st.info(f"**{selected}** — {chosen['Assessment']}; EOL: {chosen['EOL']}. Check vendor-specific terms and paid support before an audit conclusion.")
