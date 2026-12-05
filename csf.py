@@ -42,6 +42,7 @@ DEFAULT_MAPPING = {
     13: ['ID.AM','PR.PS'],
     14: ['PR.PS','DE.CM'],
     15: ['PR.AT','GV.RR'],
+    16: ['GV.RM', 'GV.PO', 'GV.OV', 'ID.AM', 'ID.RA', 'PR.DS'],
 }
 
 def defaults(audits=None):
