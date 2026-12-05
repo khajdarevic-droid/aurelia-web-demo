@@ -37,7 +37,9 @@ BS.update({"<span style='color:#69E9E1;font-weight:600'>Developed by Kemal Hajda
 def tr(value):
     """Translate UI presentation text, keeping non-strings and unknown source values unchanged."""
     if not isinstance(value, str):
-        return value
+        # Streamlit format_func must always produce a string, including for
+        # numeric options (Impact/Likelihood 1-5) in either UI language.
+        return str(value)
     if st.session_state.get("aurelia_language", "English") != "Bosanski":
         return value
     if value in BS:
