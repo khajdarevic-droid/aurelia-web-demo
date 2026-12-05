@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from version_commands import version_guide
+from pqc_center import render_pqc_center
 
 # Predefined platform names. A slug is only attempted against the public
 # catalogue and its release data; it is NOT a claim that an entry exists.
@@ -211,7 +212,8 @@ def normalize_checks(value):
         for k in ("category","query","result","checked_at","source","audit_id","notes"):
             v=item.get(k, "")
             row[k]=str(v)[:700] if isinstance(v, (str,int,float)) else ""
-        if row["category"] in ("OS lifecycle", "CVE intelligence", "Standards reference"):
+        if row["category"] in ("OS lifecycle", "CVE intelligence", "Standards reference",
+                               "PQC reference", "PQC transition", "PQC evidence", "PQC vendor"):
             result.append(row)
     return result
 
@@ -248,7 +250,8 @@ def render_fact_center(audits):
                         format_func=lambda x:area_options[x],key="fact_linked_audit")
     if "fact_checks" not in st.session_state:
         st.session_state.fact_checks=[]
-    sections=st.tabs(["OS lifecycle", "CVE & CISA KEV", "Standards & protocols", "Saved checks"])
+    sections=st.tabs(["OS lifecycle", "CVE & CISA KEV", "Standards & protocols",
+                      "🔐 PQC Readiness", "Saved checks"])
     with sections[0]:
         st.markdown("#### Check public OS, network software and hypervisor lifecycles")
         st.caption("Check indexed public release dates where available. For IBM, Oracle, Cisco, Juniper and many hypervisors, vendor lifecycle policies, software fix levels, hardware models and contracts may need separate manual verification.")
@@ -433,6 +436,8 @@ def render_fact_center(audits):
             _save_check("Standards reference",item,"Official reference identified; content, revision and applicability require manual verification",url,linked)
             st.success("Reference saved; this is not proof of compliance.")
     with sections[3]:
+        render_pqc_center(linked, _save_check, normalize_checks(st.session_state.fact_checks))
+    with sections[4]:
         checks=normalize_checks(st.session_state.fact_checks)
         st.metric("Saved public-source checks",len(checks))
         if checks:
