@@ -13,6 +13,8 @@ import requests
 import pandas as pd
 import streamlit as st
 
+from version_commands import version_guide
+
 # Predefined platform names. A slug is only attempted against the public
 # catalogue and its release data; it is NOT a claim that an entry exists.
 # Platforms without structured data can still be recorded for vendor review.
@@ -297,6 +299,23 @@ def render_fact_center(audits):
                 st.info("No manually added products yet. Add one using the form below.")
         if product and vendor_url:
             st.markdown(f"Vendor support reference: {vendor_url}")
+        if product:
+            custom_vendor = custom["vendor"] if mode == "My added products" and items else ""
+            guide = version_guide(product, custom_vendor)
+            with st.expander("🖥️ How to check the installed version (read-only commands)", expanded=True):
+                st.caption("Use these commands **on the authorized target device or host**, NOT on the public Aurelia website. They only display version/build information; no commands are executed by Aurelia.")
+                if guide["commands"]:
+                    st.markdown(f"**Product family:** {guide['family']}  ")
+                    st.markdown(f"**Where to run:** {guide['where']}")
+                    if guide["generic"]:
+                        st.warning("Product-family match only. Verify command applicability against the exact model, release and vendor guide.")
+                    for command, meaning in guide["commands"]:
+                        st.code(command, language="powershell" if guide["family"] in ("Windows", "Windows Server", "Microsoft Hyper-V") else "bash")
+                        st.caption("Shows: " + meaning)
+                    st.markdown("**Command reference:** " + guide["source"])
+                else:
+                    st.info("No verified generic command for this product. Consult its vendor guide; do not assume another platform's commands apply.")
+                st.warning("Version identification ≠ vendor support verification. Match exact product edition, build, patches, hardware and support contract to official lifecycle notices. Never paste real internal command output or hostnames into this public demo.")
         if valid_auto and slug and st.button("Fetch public release cycles", key="fact_fetch_os", type="primary"):
             try:
                 with st.spinner("Checking indexed public lifecycle data..."):
